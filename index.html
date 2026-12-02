@@ -83,7 +83,6 @@ a{color:var(--accent)}
 <section class="kpis">
 <div class="card"><div class="k" id="kAwards">—</div><div class="lab">Awards</div></div>
 <div class="card"><div class="k" id="kUsd">—</div><div class="lab">Total listed (USD), <span id="kAmtN">—</span> awards with an amount</div></div>
-<div class="card"><div class="k" id="kPeak">—</div><div class="lab">Busiest start year, <span id="kPeakN">—</span> awards</div></div>
 <div class="card"><div class="k" id="kOut">—</div><div class="lab">Publications linked to these awards</div></div>
 </section>
 <section class="card">
@@ -216,8 +215,6 @@ function render() {
   $('kAwards').textContent = fmtN(rows.length);
   $('kUsd').textContent = fmtUSD(d3.sum(amt, (r) => r.usd));
   $('kAmtN').textContent = fmtN(amt.length);
-  const peak = counts(rows, 'year')[0];
-  $('kPeak').textContent = peak ? peak.k : '—'; $('kPeakN').textContent = peak ? fmtN(peak.v) : '0';
   $('kOut').textContent = fmtN(d3.sum(rows, (r) => r.outputs));
   $('scopeNote').textContent = wide ? ' or another dementia (dementia, Lewy body, frontotemporal degeneration, MCI, ADRD)' : '';
   const active = Object.keys(f).filter((d) => f[d]).map((d) => `${DIMS[d]}: ${label(d, f[d])}`);
