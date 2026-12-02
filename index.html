@@ -52,6 +52,11 @@ th{position:sticky;top:0;background:var(--panel);font-weight:600}
 .axis text{fill:var(--muted);font-size:12px}
 .axis path,.axis line{stroke:var(--line)}
 .yr{cursor:pointer}
+.seg{display:inline-flex}
+.seg button{font-size:13px;padding:2px 10px;border-radius:0}
+.seg button:first-child{border-radius:6px 0 0 6px}
+.seg button:last-child{border-radius:0 6px 6px 0;border-left:0}
+.seg button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--bg)}
 .note,footer{color:var(--muted);font-size:13px;margin:8px 0 0}
 a{color:var(--accent)}
 </style>
@@ -82,9 +87,9 @@ a{color:var(--accent)}
 <div class="card"><div class="k" id="kOut">—</div><div class="lab">Publications linked to these awards</div></div>
 </section>
 <section class="card">
-<div class="head"><h2>New awards per start year</h2></div>
+<div class="head"><h2 id="yearTitle">New awards per start year</h2><div class="seg" role="group" aria-label="Year chart measure"><button type="button" data-mode="n" aria-pressed="true">Awards</button><button type="button" data-mode="usd" aria-pressed="false">Dollars</button></div></div>
 <div class="fig" id="yearChart"></div>
-<p class="note">Click a bar to pick that year. The most recent years look lower partly because OpenAlex is still adding their grants.</p>
+<p class="note" id="yearNote"></p>
 </section>
 <div class="two">
 <section class="card"><div class="head"><h2>Funders by number of awards</h2><button class="more" data-for="funder" type="button">Show all</button></div><div class="rows" id="b-funder"></div></section>
@@ -154,27 +159,45 @@ const counts = (rows, key) => d3.rollups(rows.filter((r) => r[key] !== ''), (g) 
 const dollars = (rows, key) => d3.rollups(rows.filter((r) => r.usd > 0 && !r.sub), (g) => ({v: d3.sum(g, (r) => r.usd), n: g.length}), (r) => String(r[key] || 'unspecified'))
   .map(([k, s]) => ({k, ...s})).sort((a, b) => b.v - a.v);
 
+let yearMode = 'n';
+// Dollars per year: each award's total is spread evenly over its start..end years.
+function spread(rows) {
+  const by = new Map();
+  rows.forEach((r) => {
+    if (!(r.usd > 0) || !r.year) return;
+    const s = +r.year, e = Math.max(s, +r.end || s), share = r.usd / (e - s + 1);
+    for (let y = s; y <= e; y++) by.set(y, (by.get(y) || 0) + share);
+  });
+  return by;
+}
 function yearChart(rows) {
   const el = $('yearChart'); el.replaceChildren();
-  const W = el.clientWidth, H = el.clientHeight, m = {t: 12, r: 8, b: 26, l: 48};
-  const yrs = d3.range(1990, 2027);
-  const by = new Map(counts(rows, 'year').map((r) => [+r.k, r.v]));
+  const W = el.clientWidth, H = el.clientHeight, m = {t: 12, r: 8, b: 26, l: 52};
+  const usd = yearMode === 'usd';
+  const yrs = d3.range(1990, usd ? 2031 : 2027);
+  const by = usd ? spread(rows) : new Map(counts(rows, 'year').map((r) => [+r.k, r.v]));
   const data = yrs.map((y) => ({year: y, n: by.get(y) || 0}));
+  const fmt = usd ? fmtUSD : fmtN;
+  const thisYear = 2026;
+  $('yearTitle').textContent = usd ? 'Award dollars per year' : 'New awards per start year';
+  $('yearNote').textContent = usd
+    ? `Each award's total is spread evenly over its start-to-end years, so later bars include money already committed to running grants. Click a bar to show awards that started that year.`
+    : 'Click a bar to pick that year. The most recent years look lower partly because OpenAlex is still adding their grants.';
   const x = d3.scaleBand().domain(yrs).range([m.l, W - m.r]).padding(0.15);
   const y = d3.scaleLinear().domain([0, d3.max(data, (r) => r.n) || 1]).nice().range([H - m.b, m.t]);
   const svg = d3.select(el).append('svg').attr('width', W).attr('height', H).attr('role', 'img').attr('aria-label', 'Awards per start year; click a bar to filter by year');
   svg.append('g').style('stroke', 'var(--line)').selectAll('line').data(y.ticks(5)).join('line').attr('x1', m.l).attr('x2', W - m.r).attr('y1', y).attr('y2', y);
   const step = W < 520 ? 10 : 5;
   svg.append('g').attr('class', 'axis').attr('transform', `translate(0,${H - m.b})`).call(d3.axisBottom(x).tickValues(yrs.filter((v) => v % step === 0)).tickSizeOuter(0));
-  svg.append('g').attr('class', 'axis').attr('transform', `translate(${m.l},0)`).call(d3.axisLeft(y).ticks(5).tickFormat(fmtN).tickSize(0)).call((g) => g.select('.domain').remove());
+  svg.append('g').attr('class', 'axis').attr('transform', `translate(${m.l},0)`).call(d3.axisLeft(y).ticks(5).tickFormat(fmt).tickSize(0)).call((g) => g.select('.domain').remove());
   const tip = document.createElement('div'); tip.className = 'tip'; tip.hidden = true; el.append(tip);
-  const colour = (r) => (f.year ? (String(r.year) === f.year ? 'var(--accent)' : 'var(--quiet)') : (r.year >= 2025 ? 'var(--quiet)' : 'var(--accent)'));
+  const colour = (r) => (f.year ? (String(r.year) === f.year ? 'var(--accent)' : 'var(--quiet)') : (r.year >= (usd ? thisYear + 1 : 2025) ? 'var(--quiet)' : 'var(--accent)'));
   svg.append('g').selectAll('rect').data(data).join('rect').attr('class', 'yr')
     .attr('x', (r) => x(r.year)).attr('width', x.bandwidth()).attr('y', m.t).attr('height', H - m.b - m.t).style('fill', 'transparent')
     .on('click', (e, r) => set('year', r.year));
   svg.append('g').style('pointer-events', 'none').selectAll('rect').data(data).join('rect').attr('x', (r) => x(r.year)).attr('width', x.bandwidth())
     .attr('y', (r) => y(r.n)).attr('height', (r) => y(0) - y(r.n)).style('fill', colour);
-  svg.selectAll('.yr').on('pointerenter pointermove', (e, r) => { tip.hidden = false; tip.textContent = `${r.year}: ${fmtN(r.n)} awards`; tip.style.left = Math.min(x(r.year), W - 130) + 'px'; tip.style.top = Math.max(0, y(r.n) - 34) + 'px'; })
+  svg.selectAll('.yr').on('pointerenter pointermove', (e, r) => { tip.hidden = false; tip.textContent = `${r.year}: ${fmt(r.n)}${usd ? '' : ' awards'}`; tip.style.left = Math.min(x(r.year), W - 130) + 'px'; tip.style.top = Math.max(0, y(r.n) - 34) + 'px'; })
     .on('pointerleave', () => { tip.hidden = true; });
 }
 
@@ -231,6 +254,11 @@ let qt; $('q').oninput = (e) => { clearTimeout(qt); qt = setTimeout(() => { q = 
 $('scope').onchange = (e) => { wide = e.target.checked; render(); };
 $('strict').onchange = (e) => { strict = e.target.checked; render(); };
 let current = [];
+document.querySelectorAll('.seg button').forEach((b) => { b.onclick = () => {
+  yearMode = b.dataset.mode;
+  document.querySelectorAll('.seg button').forEach((x) => x.setAttribute('aria-pressed', x === b));
+  yearChart(all.filter((r) => pass(r, 'year')));
+}; });
 $('dl').onclick = () => {
   const cols = ['id', 'title', 'funder', 'scheme', 'year', 'end', 'usd', 'pi', 'inst', 'country', 'type', 'subfield', 'outputs', 'url'];
   const blob = new Blob([d3.csvFormat(current.map((r) => Object.fromEntries(cols.map((c) => [c, r[c]]))), cols)], {type: 'text/csv'});
