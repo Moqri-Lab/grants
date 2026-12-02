@@ -49,6 +49,67 @@ def country_names():
     return names
 
 
+def nih_order(award_id, m):
+    """Sort key for NIH records: support year (the -18 in 5U19AG024904-18), regular award after its supplements."""
+    y = re.search(r'-(\d+)(s)?', award_id.lower()[m.end():]) if m else None
+    return (int(y.group(1)), 0 if y.group(2) else 1) if y else (0, 0)
+
+
+def norm_title(t):
+    return re.sub(r'[^a-z]', '', (t or '').lower())[:40]
+
+
+def combine(p, rec):
+    """Add two records of the same project together, keeping the latest one's title and details."""
+    latest = rec if rec['order'] > p['order'] and rec['title'] else p
+    merged = dict(latest)
+    merged['usd'] = p['usd'] + rec['usd']
+    merged['outputs'] = p['outputs'] + rec['outputs']
+    merged['records'] = p['records'] + rec['records']
+    merged['order'] = max(p['order'], rec['order'])
+    merged['pis'], merged['titles'] = p['pis'] | rec['pis'], p['titles'] | rec['titles']
+    merged['source'] = ';'.join(sorted(set(filter(None, p['source'].split(';') + rec['source'].split(';')))))
+    merged['grant'] = '; '.join(sorted(set(filter(None, p['grant'].split('; ') + rec['grant'].split('; ')))))
+    same_cur = p['currency'] == rec['currency'] or not p['amount'] or not rec['amount']
+    merged['currency'] = (p['currency'] or rec['currency']) if same_cur else ''
+    merged['amount'] = p['amount'] + rec['amount'] if same_cur else 0
+    dates = [x for x in (p['start_date'], rec['start_date']) if x]
+    merged['start_date'] = min(dates) if dates else None
+    dates = [x for x in (p['end_date'], rec['end_date']) if x]
+    merged['end_date'] = max(dates) if dates else None
+    merged['ad'] = p['ad'] or rec['ad']
+    merged['start'] = min(x for x in (p['start'], rec['start']) if x) if (p['start'] or rec['start']) else None
+    merged['end'] = max(x for x in (p['end'], rec['end']) if x) if (p['end'] or rec['end']) else None
+    for k in ('subfield', 'country', 'inst', 'pi', 'url', 'scheme', 'type', 'topic', 'field', 'orcid', 'doi'):
+        merged[k] = merged[k] or p[k] or rec[k]
+    return merged
+
+
+def merge_activity_codes(projects):
+    """Join NIH projects whose activity code changed at a renewal (ADNI: U01AG024904 became U19AG024904 in 2016).
+
+    The institute and serial number (AG024904) stay the same, but NIH also reuses serial numbers for
+    unrelated grants, so two codes are joined only when they share a lead investigator or a title.
+    """
+    groups, out = {}, {}
+    for key, p in projects.items():
+        if key.startswith('nih:'):
+            groups.setdefault(key[7:], []).append(p)
+        else:
+            out[key] = p
+    for serial, ps in groups.items():
+        clusters = []
+        for p in sorted(ps, key=lambda x: x['order']):
+            hits = [c for c in clusters if c['pis'] & p['pis'] or c['titles'] & p['titles']]
+            for c in hits:
+                clusters.remove(c)
+                p = combine(c, p)
+            clusters.append(p)
+        for i, c in enumerate(clusters):
+            out[f'nih:{serial}:{i}'] = c
+    return out
+
+
 def main(scan):
     names = country_names()
     by_upper = {v.upper(): v for v in names.values()}
@@ -89,7 +150,8 @@ def main(scan):
                'pi': ' '.join(x for x in (pi.get('given_name'), pi.get('family_name')) if x).title(),
                'subfield': (topic.get('subfield') or {}).get('display_name') or '', 'outputs': r.get('funded_outputs_count') or 0,
                'ad': bool(r.get('mentions_ad')), 'url': r.get('landing_page_url') or (('https://doi.org/' + r['doi']) if r.get('doi') else ''),
-               'order': (r.get('funder_award_id') or '', r.get('start_year') or 0),
+               'order': nih_order(r.get('funder_award_id') or '', m) + (r.get('start_year') or 0,),
+               'pis': {(pi.get('family_name') or '').lower()} - {''}, 'titles': {norm_title(r.get('display_name'))} - {''},
                # Extra fields kept from the snapshot, and where each record came from.
                'grant': m.group(1).upper() if m else (r.get('funder_award_id') or ''),
                'source': r.get('provenance') or '', 'records': 1,
@@ -97,29 +159,8 @@ def main(scan):
                'start_date': r.get('start_date'), 'end_date': r.get('end_date'),
                'topic': topic.get('display_name') or '', 'field': (topic.get('field') or {}).get('display_name') or '',
                'orcid': (pi.get('orcid') or '').replace('https://orcid.org/', ''), 'doi': r.get('doi') or ''}
-        p = projects.get(key)
-        if p is None:
-            projects[key] = rec
-            continue
-        latest = rec if rec['order'] > p['order'] and rec['title'] else p
-        merged = dict(latest)
-        merged['usd'] = p['usd'] + rec['usd']
-        merged['outputs'] = p['outputs'] + rec['outputs']
-        merged['records'] = p['records'] + rec['records']
-        merged['source'] = ';'.join(sorted(set(filter(None, p['source'].split(';') + rec['source'].split(';')))))
-        same_cur = p['currency'] == rec['currency'] or not p['amount'] or not rec['amount']
-        merged['currency'] = (p['currency'] or rec['currency']) if same_cur else ''
-        merged['amount'] = p['amount'] + rec['amount'] if same_cur else 0
-        dates = [x for x in (p['start_date'], rec['start_date']) if x]
-        merged['start_date'] = min(dates) if dates else None
-        dates = [x for x in (p['end_date'], rec['end_date']) if x]
-        merged['end_date'] = max(dates) if dates else None
-        merged['ad'] = p['ad'] or rec['ad']
-        merged['start'] = min(x for x in (p['start'], rec['start']) if x) if (p['start'] or rec['start']) else None
-        merged['end'] = max(x for x in (p['end'], rec['end']) if x) if (p['end'] or rec['end']) else None
-        for k in ('subfield', 'country', 'inst', 'pi', 'url', 'scheme', 'type', 'topic', 'field', 'orcid', 'doi'):
-            merged[k] = merged[k] or p[k] or rec[k]
-        projects[key] = merged
+        projects[key] = combine(projects[key], rec) if key in projects else rec
+    projects = merge_activity_codes(projects)
     rows = sorted(projects.values(), key=lambda x: -x['usd'])
     with open(OUT, 'w', newline='') as f:
         w = csv.writer(f)
