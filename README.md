@@ -2,24 +2,22 @@
 
 A static dashboard of Alzheimer's disease research funding built from the [OpenAlex](https://openalex.org) awards API.
 
-It covers the 19,651 OpenAlex awards that match `"alzheimer's disease"`:
+It covers every OpenAlex award that matches `"alzheimer's disease"` (about 19,700). All awards are stored as rows in `data/awards.csv`, and the page computes every chart in the browser, so you can pick any **start year, funder, country or funding mechanism**, by clicking a bar or using the menus, and the whole page follows.
 
-- **All matching awards:** counts by funder, by start year (1990–2026) and by the receiving institution's country.
-- **The ~2,000 largest awards by USD amount (1,938 after dropping sub-awards, about $14.0B):** dollar totals by funder and by funding mechanism, plus a table you can filter by funder.
-
-Dollar figures cover only those largest awards, not all funding.
+- **Counts** (awards per year, by funder, by country) include every matching award.
+- **Dollar totals** include only awards that list an amount (about 16,600) and leave out sub-awards to avoid double counting.
 
 ## View
 
-Open `index.html` through a local server (`python -m http.server`), or enable GitHub Pages on this repository.
+Open `index.html` through a local server (`python -m http.server`), or see the live page at https://moqri-lab.org/grants/.
 
 ## Refresh the data
 
 ```bash
-python scripts/fetch_data.py
+OPENALEX_API_KEY=your_key python scripts/fetch_data.py
 ```
 
-This rewrites the CSVs in `data/`. The current snapshot is from 2 December 2026.
+This rewrites `data/awards.csv` (about 110 requests). Set `OPENALEX_API_KEY` to a free key from https://openalex.org/settings/api; without one, requests share a small daily budget with everyone on your network and the pull can fail with HTTP 429.
 
 ## Caveats
 

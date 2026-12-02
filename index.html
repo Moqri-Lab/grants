@@ -5,26 +5,40 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>AD Funding Dashboard</title>
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#ffffff,#10161c);--panel:light-dark(#f6f8fa,#18212a);--line:light-dark(#dde3e8,#2a3540);--fg:light-dark(#14181c,#e8edf1);--muted:light-dark(#5b6770,#9aa7b1);--accent:light-dark(#2f5fd0,#7aa2ff);--quiet:light-dark(#c3ccd4,#3c4a56)}
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#10161c);--panel:light-dark(#f6f8fa,#18212a);--line:light-dark(#dde3e8,#2a3540);--fg:light-dark(#14181c,#e8edf1);--muted:light-dark(#5b6770,#9aa7b1);--accent:light-dark(#2f5fd0,#7aa2ff);--quiet:light-dark(#c3ccd4,#3c4a56);--hover:light-dark(#eaeef2,#202b35)}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
 .ad{max-width:1240px;margin:0 auto;padding:32px max(4vw,16px);display:grid;gap:20px}
 h1{font:400 clamp(28px,4vw,40px)/1.1 Georgia,serif;margin:0}
 .lede{color:var(--muted);margin:8px 0 0;max-width:72ch}
 .lede b{color:var(--fg);font-weight:600}
+@media (min-width:700px){.filters{position:sticky;top:0;z-index:2}}
+.filters{background:var(--bg);padding:10px 0;border-bottom:1px solid var(--line);display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.filters label{display:flex;flex-direction:column;font-size:12px;color:var(--muted);gap:2px;flex:1 1 10em;max-width:18em}
+.filters button{align-self:flex-end}
+select,button{font:inherit;font-size:14px;padding:4px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg);max-width:100%}
+button{cursor:pointer}
+button:disabled{opacity:.45;cursor:default}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(11em,1fr));gap:12px}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:18px}
 .k{font:400 34px/1.1 Georgia,serif;font-variant-numeric:tabular-nums}
 .lab{color:var(--muted);font-size:13px;margin-top:4px}
-h2{font-size:16px;font-weight:600;margin:0 0 10px}
+h2{font-size:16px;font-weight:600;margin:0}
+.head{display:flex;justify-content:space-between;gap:12px;align-items:baseline;flex-wrap:wrap;margin-bottom:10px}
+.more{font-size:13px;padding:2px 8px}
 .two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:12px}
 .fig{position:relative;height:300px}
-.rows{display:grid;gap:6px}
-.row{display:grid;grid-template-columns:minmax(0,13em) minmax(0,1fr) 4.5em;gap:8px;align-items:center;font-size:13px}
+.rows{display:grid;gap:2px}
+.row{all:unset;box-sizing:border-box;display:grid;grid-template-columns:minmax(0,13em) minmax(0,1fr) 4.5em;gap:8px;align-items:center;font-size:13px;padding:3px 4px;border-radius:4px;cursor:pointer}
+.row:hover{background:var(--hover)}
+.row:focus-visible{outline:2px solid var(--accent)}
 .row .n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.bar{display:block;height:14px;border-radius:2px;background:var(--quiet)}
-.row:first-child .bar{background:var(--accent)}
+.bar{display:block;height:14px;border-radius:2px;background:var(--accent)}
+.dim .row .bar{background:var(--quiet)}
+.dim .row.on .bar{background:var(--accent)}
+.row.on .n{font-weight:600}
 .v{text-align:right;font-variant-numeric:tabular-nums}
+.empty{color:var(--muted);font-size:13px}
 .scroll{overflow:auto;max-height:540px}
 table{width:100%;border-collapse:collapse;font-size:13px}
 th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}
@@ -33,9 +47,8 @@ th{position:sticky;top:0;background:var(--panel);font-weight:600}
 .tip{position:absolute;pointer-events:none;background:var(--bg);border:1px solid var(--line);box-shadow:0 4px 14px rgb(0 0 0/.15);border-radius:6px;padding:6px 8px;font-size:12px;white-space:nowrap}
 .axis text{fill:var(--muted);font-size:12px}
 .axis path,.axis line{stroke:var(--line)}
+.yr{cursor:pointer}
 .note,footer{color:var(--muted);font-size:13px;margin:8px 0 0}
-.head{display:flex;justify-content:space-between;gap:12px;align-items:baseline;flex-wrap:wrap}
-select{flex:0 1 auto;width:auto;font:inherit;padding:4px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg);max-width:100%}
 a{color:var(--accent)}
 </style>
 </head>
@@ -43,31 +56,38 @@ a{color:var(--accent)}
 <div class="ad">
 <header>
 <h1>Alzheimer's disease research funding</h1>
-<p class="lede">Grants in OpenAlex that mention “Alzheimer's disease”. <b id="leadName">—</b> holds the most, with <b id="leadN">—</b> awards. Dollar figures cover the <span id="sampleN2">—</span> largest grants (<span id="share">—</span> of the <span id="withAmt">—</span> awards that list an amount); sub-awards are excluded.</p>
+<p class="lede">Grants in OpenAlex that mention “Alzheimer's disease”. Click any year, funder, country or mechanism, or use the menus below, to filter the whole page. <span id="lede2"></span></p>
 </header>
+<div class="filters" role="group" aria-label="Filters">
+<label>Start year<select id="f-year"></select></label>
+<label>Funder<select id="f-funder"></select></label>
+<label>Country<select id="f-country"></select></label>
+<label>Mechanism<select id="f-type"></select></label>
+<button id="clear" type="button">Clear filters</button>
+</div>
 <section class="kpis">
-<div class="card"><div class="k" id="total">—</div><div class="lab">AD awards in OpenAlex</div></div>
-<div class="card"><div class="k" id="sampleUsd">—</div><div class="lab">Value of the <span id="sampleN">—</span> largest awards (USD)</div></div>
-<div class="card"><div class="k" id="peakYear">—</div><div class="lab">Busiest start year, <span id="peakN">—</span> awards</div></div>
+<div class="card"><div class="k" id="kAwards">—</div><div class="lab">Awards</div></div>
+<div class="card"><div class="k" id="kUsd">—</div><div class="lab">Total listed (USD), <span id="kAmtN">—</span> awards with an amount</div></div>
+<div class="card"><div class="k" id="kPeak">—</div><div class="lab">Busiest start year, <span id="kPeakN">—</span> awards</div></div>
 </section>
 <section class="card">
-<h2>New awards per start year</h2>
+<div class="head"><h2>New awards per start year</h2></div>
 <div class="fig" id="yearChart"></div>
-<p class="note">The most recent years (grey) look lower partly because OpenAlex is still adding their grants.</p>
+<p class="note">Click a bar to pick that year. The most recent years look lower partly because OpenAlex is still adding their grants.</p>
 </section>
 <div class="two">
-<section class="card"><h2>Top funders by number of awards</h2><div class="rows" id="funderBars"></div></section>
-<section class="card"><h2>Top countries of the receiving institution</h2><div class="rows" id="countryBars"></div></section>
+<section class="card"><div class="head"><h2>Funders by number of awards</h2><button class="more" data-for="funder" type="button">Show all</button></div><div class="rows" id="b-funder"></div></section>
+<section class="card"><div class="head"><h2>Countries of the receiving institution</h2><button class="more" data-for="country" type="button">Show all</button></div><div class="rows" id="b-country"></div></section>
 </div>
 <div class="two">
-<section class="card"><h2>Dollars by funder, largest awards</h2><div class="rows" id="usdBars"></div></section>
-<section class="card"><h2>Funding mechanism, largest awards</h2><div class="rows" id="typeBars"></div></section>
+<section class="card"><div class="head"><h2>Dollars by funder</h2><button class="more" data-for="funderUsd" type="button">Show all</button></div><div class="rows" id="b-funderUsd"></div></section>
+<section class="card"><div class="head"><h2>Dollars by funding mechanism</h2></div><div class="rows" id="b-type"></div></section>
 </div>
 <section class="card">
-<div class="head"><h2>Largest awards</h2><select id="funderPick" aria-label="Funder"><option value="">All funders</option></select></div>
-<div class="scroll"><table><thead><tr><th>Award</th><th>Funder</th><th>Institution</th><th class="num">Start</th><th class="num">Amount (USD)</th></tr></thead><tbody id="awards"></tbody></table></div>
+<div class="head"><h2>Largest awards</h2><span class="lab" id="tableNote"></span></div>
+<div class="scroll"><table><thead><tr><th>Award</th><th>Funder</th><th>Institution</th><th>Country</th><th class="num">Start</th><th class="num">Amount (USD)</th></tr></thead><tbody id="awards"></tbody></table></div>
 </section>
-<footer>Source: <a href="https://openalex.org">OpenAlex</a> awards API, query <code>"alzheimer's disease"</code>. Snapshot 2 Dec 2026; refresh with <code>python scripts/fetch_data.py</code>.</footer>
+<footer>Source: <a href="https://openalex.org">OpenAlex</a> awards API, query <code>"alzheimer's disease"</code>. Dollar totals leave out sub-awards to avoid double counting, and only include grants that list an amount. Refresh with <code>python scripts/fetch_data.py</code>.</footer>
 </div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
 <script>
@@ -75,65 +95,120 @@ a{color:var(--accent)}
 const $ = (id) => document.getElementById(id);
 const fmtN = d3.format(',');
 const fmtUSD = (v) => '$' + d3.format('.3~s')(v).replace('G', 'B');
-const load = (n) => d3.csv('data/' + n + '.csv');
+const DIMS = {year: 'Start year', funder: 'Funder', country: 'Country', type: 'Mechanism'};
+const TOP = 12, TABLE = 300;
+const f = {year: '', funder: '', country: '', type: ''};
+const expanded = {};
+let all = [];
 
-function bars(el, rows, fmt) {
-  const max = d3.max(rows, (r) => r.v) || 1;
-  el.replaceChildren(...rows.map((r) => {
-    const row = document.createElement('div'); row.className = 'row';
-    const n = document.createElement('span'); n.className = 'n'; n.textContent = r.k; n.title = r.k;
+// Rows matching every filter except `skip`, so a chart still shows its own options.
+const pass = (r, skip) => Object.keys(f).every((d) => d === skip || !f[d] || String(r[d]) === f[d]);
+const label = (d, k) => (d === 'type' ? k.replace(/_/g, ' ') : k);
+
+function set(d, k) {
+  f[d] = f[d] === String(k) ? '' : String(k);
+  render();
+}
+
+function bars(id, dim, rows, fmt) {
+  const el = $(id);
+  const btn = document.querySelector(`.more[data-for="${id.slice(2)}"]`);
+  const shown = expanded[id] ? rows : rows.slice(0, TOP);
+  if (btn) { btn.hidden = rows.length <= TOP; btn.textContent = expanded[id] ? 'Show top ' + TOP : `Show all ${rows.length}`; }
+  el.classList.toggle('dim', !!f[dim]);
+  const sel = rows.find((r) => r.k === f[dim]);
+  if (sel && !shown.includes(sel)) shown.push(sel);
+  const max = d3.max(shown, (r) => r.v) || 1;
+  if (!shown.length) { el.replaceChildren(Object.assign(document.createElement('p'), {className: 'empty', textContent: 'No awards match these filters.'})); return; }
+  el.replaceChildren(...shown.map((r) => {
+    const row = document.createElement('button'); row.type = 'button'; row.className = 'row' + (r.k === f[dim] ? ' on' : '');
+    row.setAttribute('aria-pressed', r.k === f[dim]);
+    row.title = `${label(dim, r.k)}: ${fmt(r.v)}${r.n != null ? ` in ${fmtN(r.n)} awards` : ''}. Click to ${r.k === f[dim] ? 'clear' : 'filter'}.`;
+    const n = document.createElement('span'); n.className = 'n'; n.textContent = label(dim, r.k);
     const track = document.createElement('span');
     const bar = document.createElement('span'); bar.className = 'bar'; bar.style.width = (100 * r.v / max) + '%';
     track.append(bar);
     const v = document.createElement('span'); v.className = 'v'; v.textContent = fmt(r.v);
-    row.append(n, track, v); return row;
+    row.append(n, track, v); row.onclick = () => set(dim, r.k); return row;
   }));
 }
-const sumBy = (rows, key) => d3.rollups(rows, (g) => ({usd: d3.sum(g, (r) => +r.amount_usd), n: g.length}), (r) => r[key] || 'unspecified')
-  .map(([k, s]) => ({k: `${String(k).replace(/_/g, ' ')} (${s.n})`, v: s.usd})).sort((a, b) => b.v - a.v);
+
+const counts = (rows, key) => d3.rollups(rows.filter((r) => r[key] !== ''), (g) => g.length, (r) => String(r[key])).map(([k, v]) => ({k, v})).sort((a, b) => b.v - a.v);
+const dollars = (rows, key) => d3.rollups(rows.filter((r) => r.usd > 0 && !r.sub), (g) => ({v: d3.sum(g, (r) => r.usd), n: g.length}), (r) => String(r[key] || 'unspecified'))
+  .map(([k, s]) => ({k, ...s})).sort((a, b) => b.v - a.v);
 
 function yearChart(rows) {
   const el = $('yearChart'); el.replaceChildren();
   const W = el.clientWidth, H = el.clientHeight, m = {t: 12, r: 8, b: 26, l: 48};
-  const x = d3.scaleBand().domain(rows.map((r) => r.year)).range([m.l, W - m.r]).padding(0.15);
-  const y = d3.scaleLinear().domain([0, d3.max(rows, (r) => r.n)]).nice().range([H - m.b, m.t]);
-  const svg = d3.select(el).append('svg').attr('width', W).attr('height', H).attr('role', 'img').attr('aria-label', "New Alzheimer's disease awards per start year");
+  const yrs = d3.range(1990, 2027);
+  const by = new Map(counts(rows, 'year').map((r) => [+r.k, r.v]));
+  const data = yrs.map((y) => ({year: y, n: by.get(y) || 0}));
+  const x = d3.scaleBand().domain(yrs).range([m.l, W - m.r]).padding(0.15);
+  const y = d3.scaleLinear().domain([0, d3.max(data, (r) => r.n) || 1]).nice().range([H - m.b, m.t]);
+  const svg = d3.select(el).append('svg').attr('width', W).attr('height', H).attr('role', 'img').attr('aria-label', 'Awards per start year; click a bar to filter by year');
   svg.append('g').style('stroke', 'var(--line)').selectAll('line').data(y.ticks(5)).join('line').attr('x1', m.l).attr('x2', W - m.r).attr('y1', y).attr('y2', y);
   const step = W < 520 ? 10 : 5;
-  svg.append('g').attr('class', 'axis').attr('transform', `translate(0,${H - m.b})`).call(d3.axisBottom(x).tickValues(x.domain().filter((v) => v % step === 0)).tickSizeOuter(0));
+  svg.append('g').attr('class', 'axis').attr('transform', `translate(0,${H - m.b})`).call(d3.axisBottom(x).tickValues(yrs.filter((v) => v % step === 0)).tickSizeOuter(0));
   svg.append('g').attr('class', 'axis').attr('transform', `translate(${m.l},0)`).call(d3.axisLeft(y).ticks(5).tickFormat(fmtN).tickSize(0)).call((g) => g.select('.domain').remove());
   const tip = document.createElement('div'); tip.className = 'tip'; tip.hidden = true; el.append(tip);
-  svg.append('g').selectAll('rect').data(rows).join('rect').attr('x', (r) => x(r.year)).attr('width', x.bandwidth())
-    .attr('y', (r) => y(r.n)).attr('height', (r) => y(0) - y(r.n)).style('fill', (r) => (r.year >= 2025 ? 'var(--quiet)' : 'var(--accent)'))
-    .on('pointerenter pointermove', (e, r) => { tip.hidden = false; tip.textContent = `${r.year}: ${fmtN(r.n)} awards`; tip.style.left = Math.min(x(r.year), W - 130) + 'px'; tip.style.top = Math.max(0, y(r.n) - 34) + 'px'; })
+  const colour = (r) => (f.year ? (String(r.year) === f.year ? 'var(--accent)' : 'var(--quiet)') : (r.year >= 2025 ? 'var(--quiet)' : 'var(--accent)'));
+  svg.append('g').selectAll('rect').data(data).join('rect').attr('class', 'yr')
+    .attr('x', (r) => x(r.year)).attr('width', x.bandwidth()).attr('y', m.t).attr('height', H - m.b - m.t).style('fill', 'transparent')
+    .on('click', (e, r) => set('year', r.year));
+  svg.append('g').style('pointer-events', 'none').selectAll('rect').data(data).join('rect').attr('x', (r) => x(r.year)).attr('width', x.bandwidth())
+    .attr('y', (r) => y(r.n)).attr('height', (r) => y(0) - y(r.n)).style('fill', colour);
+  svg.selectAll('.yr').on('pointerenter pointermove', (e, r) => { tip.hidden = false; tip.textContent = `${r.year}: ${fmtN(r.n)} awards`; tip.style.left = Math.min(x(r.year), W - 130) + 'px'; tip.style.top = Math.max(0, y(r.n) - 34) + 'px'; })
     .on('pointerleave', () => { tip.hidden = true; });
 }
 
-Promise.all(['summary', 'funders', 'years', 'countries', 'top_awards'].map(load)).then(([summary, funders, years, countries, top]) => {
-  const s = summary[0];
-  $('total').textContent = fmtN(+s.total_awards);
-  $('sampleN').textContent = fmtN(+s.sample_awards); $('sampleN2').textContent = fmtN(+s.sample_awards); $('withAmt').textContent = fmtN(+s.with_amount); $('share').textContent = d3.format('.0%')(s.sample_awards / s.with_amount);
-  $('sampleUsd').textContent = fmtUSD(+s.sample_usd);
-  $('leadName').textContent = funders[0].funder;
-  $('leadN').textContent = fmtN(+funders[0].awards);
-  const yr = years.map((r) => ({year: +r.year, n: +r.awards}));
-  const peak = yr.reduce((a, b) => (b.n > a.n ? b : a));
-  $('peakYear').textContent = peak.year; $('peakN').textContent = fmtN(peak.n);
-  yearChart(yr); new ResizeObserver(() => yearChart(yr)).observe($('yearChart'));
-  bars($('funderBars'), funders.map((r) => ({k: r.funder, v: +r.awards})), fmtN);
-  bars($('countryBars'), countries.map((r) => ({k: r.country, v: +r.awards})), fmtN);
-  bars($('usdBars'), sumBy(top, 'funder').slice(0, 10), fmtUSD);
-  bars($('typeBars'), sumBy(top, 'funding_type'), fmtUSD);
-  const sel = $('funderPick');
-  [...new Set(top.map((r) => r.funder))].sort().forEach((f) => sel.append(new Option(f)));
-  const table = () => $('awards').replaceChildren(...top.filter((r) => !sel.value || r.funder === sel.value).map((r) => {
+function fillSelect(d, rows) {
+  const el = $('f-' + d);
+  const opts = counts(rows, d);
+  if (d === 'year') opts.sort((a, b) => b.k - a.k);
+  if (f[d] && !opts.some((o) => o.k === f[d])) opts.unshift({k: f[d], v: 0});
+  el.replaceChildren(new Option('All', ''), ...opts.map((o) => new Option(`${label(d, o.k)} (${fmtN(o.v)})`, o.k)));
+  el.value = f[d];
+}
+
+function render() {
+  const rows = all.filter((r) => pass(r));
+  const amt = rows.filter((r) => r.usd > 0 && !r.sub);
+  $('kAwards').textContent = fmtN(rows.length);
+  $('kUsd').textContent = fmtUSD(d3.sum(amt, (r) => r.usd));
+  $('kAmtN').textContent = fmtN(amt.length);
+  const peak = counts(rows, 'year')[0];
+  $('kPeak').textContent = peak ? peak.k : '—'; $('kPeakN').textContent = peak ? fmtN(peak.v) : '0';
+  const active = Object.keys(f).filter((d) => f[d]).map((d) => `${DIMS[d]}: ${label(d, f[d])}`);
+  $('lede2').textContent = active.length ? 'Showing ' + active.join(' · ') + '.' : '';
+  $('clear').disabled = !active.length;
+  Object.keys(DIMS).forEach((d) => fillSelect(d, all.filter((r) => pass(r, d))));
+  yearChart(all.filter((r) => pass(r, 'year')));
+  bars('b-funder', 'funder', counts(all.filter((r) => pass(r, 'funder')), 'funder'), fmtN);
+  bars('b-country', 'country', counts(all.filter((r) => pass(r, 'country')), 'country'), fmtN);
+  bars('b-funderUsd', 'funder', dollars(all.filter((r) => pass(r, 'funder')), 'funder'), fmtUSD);
+  bars('b-type', 'type', dollars(all.filter((r) => pass(r, 'type')), 'type'), fmtUSD);
+  const top = amt.slice(0, TABLE);
+  $('tableNote').textContent = amt.length > TABLE ? `Top ${TABLE} of ${fmtN(amt.length)}` : `${fmtN(amt.length)} awards`;
+  $('awards').replaceChildren(...top.map((r) => {
     const tr = document.createElement('tr');
-    [[r.title], [r.funder], [r.institution || '—'], [r.start_year, 'num'], ['$' + fmtN(+r.amount_usd), 'num']].forEach(([t, c]) => {
+    [[r.title], [r.funder], [r.inst || '—'], [r.country || '—'], [r.year, 'num'], ['$' + fmtN(r.usd), 'num']].forEach(([t, c]) => {
       const td = document.createElement('td'); if (c) td.className = c; td.textContent = t; tr.append(td);
     });
     return tr;
   }));
-  sel.onchange = table; table();
+}
+
+Object.keys(DIMS).forEach((d) => { $('f-' + d).onchange = (e) => { f[d] = e.target.value; render(); }; });
+$('clear').onclick = () => { Object.keys(f).forEach((d) => { f[d] = ''; }); render(); };
+document.querySelectorAll('.more').forEach((b) => { b.onclick = () => { const id = 'b-' + b.dataset.for; expanded[id] = !expanded[id]; render(); }; });
+
+d3.csv('data/awards.csv').then((data) => {
+  all = data.map((r) => ({id: r.award_id, title: r.title, funder: r.funder, year: r.start_year, usd: +r.amount_usd || 0,
+    inst: r.institution, country: r.country, type: r.funding_type, sub: r.sub_award === '1'}))
+    .sort((a, b) => b.usd - a.usd);
+  render();
+  let w = $('yearChart').clientWidth;
+  new ResizeObserver(() => { if ($('yearChart').clientWidth !== w) { w = $('yearChart').clientWidth; yearChart(all.filter((r) => pass(r, 'year'))); } }).observe($('yearChart'));
 }).catch((e) => { document.querySelector('.lede').textContent = 'Could not load data: ' + e.message; });
 }
 </script>
