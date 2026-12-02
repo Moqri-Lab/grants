@@ -13,7 +13,7 @@ import pyarrow as pa, pyarrow.compute as pc, pyarrow.fs as fs, pyarrow.parquet a
 PREFIX = 'openalex/data/parquet/awards/'
 COLS = ['id', 'display_name', 'description', 'funder_award_id', 'amount', 'currency', 'funder', 'funding_type',
         'funder_scheme', 'start_year', 'end_year', 'lead_investigator', 'institution_awarded', 'primary_topic',
-        'funded_outputs_count', 'parent_awards', 'landing_page_url', 'doi']
+        'funded_outputs_count', 'parent_awards', 'landing_page_url', 'doi', 'provenance', 'start_date', 'end_date']
 AD = r"alzheimer"
 DEM = r"dementia|lewy bod|frontotemporal (lobar )?degeneration|neurocognitive disorder|\badrd\b|mild cognitive impairment"
 

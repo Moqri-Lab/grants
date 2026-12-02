@@ -14,8 +14,12 @@ h1{font:400 clamp(28px,4vw,40px)/1.1 Georgia,serif;margin:0}
 .lede{color:var(--muted);margin:8px 0 0;max-width:72ch}
 .lede b{color:var(--fg);font-weight:600}
 @media (min-width:700px){.filters{position:sticky;top:0;z-index:2}}
-.filters{background:var(--bg);padding:10px 0;border-bottom:1px solid var(--line);display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-.filters label{display:flex;flex-direction:column;font-size:12px;color:var(--muted);gap:2px;flex:1 1 10em;max-width:18em}
+.filters{background:var(--bg);padding:10px 0;border-bottom:1px solid var(--line);display:grid;gap:8px}
+.frow{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end}
+@media (min-width:900px){.frow:first-child{flex-wrap:nowrap}}
+.filters label{display:flex;flex-direction:column;font-size:12px;color:var(--muted);gap:2px;flex:1 1 7em;max-width:18em}
+.filters .search{flex:0 1 26em;max-width:26em}
+.filters button{flex:0 0 auto;white-space:nowrap}
 .filters button,.filters .check{align-self:flex-end}
 .filters .scope{flex:0 0 auto;max-width:none}
 .filters .check{flex-direction:row;align-items:center;gap:6px;font-size:14px;color:var(--fg);flex:0 0 auto;padding:4px 0}
@@ -31,7 +35,7 @@ button:disabled{opacity:.45;cursor:default}
 .lab{color:var(--muted);font-size:13px;margin-top:4px}
 h2{font-size:16px;font-weight:600;margin:0}
 .head{display:flex;justify-content:space-between;gap:12px;align-items:baseline;flex-wrap:wrap;margin-bottom:10px}
-.more{font-size:13px;padding:2px 8px}
+.more,.dl{font-size:13px;padding:2px 8px}
 .two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:12px}
 .fig{position:relative;height:300px}
 .rows{display:grid;gap:2px}
@@ -59,6 +63,13 @@ th{position:sticky;top:0;background:var(--panel);font-weight:600}
 .seg button:first-child{border-radius:6px 0 0 6px}
 .seg button:last-child{border-radius:0 6px 6px 0;border-left:0}
 .seg button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--bg)}
+.tools{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:baseline}
+.cols{position:relative;font-size:13px}
+.cols summary{cursor:pointer;border:1px solid var(--line);border-radius:6px;padding:2px 8px;list-style:none}
+.cols summary::-webkit-details-marker{display:none}
+.cols summary::after{content:" ▾"}
+#colPick{position:absolute;right:0;z-index:3;margin-top:4px;background:var(--bg);border:1px solid var(--line);border-radius:6px;box-shadow:0 4px 14px rgb(0 0 0/.15);padding:6px 10px;display:grid;gap:2px;width:max-content;max-width:80vw}
+#colPick label{display:flex;gap:6px;align-items:center;white-space:nowrap}
 .note,footer{color:var(--muted);font-size:13px;margin:8px 0 0}
 a{color:var(--accent)}
 </style>
@@ -70,6 +81,7 @@ a{color:var(--accent)}
 <p class="lede">Research grants in OpenAlex whose <span id="scopeWhere">title or description</span> mentions Alzheimer's disease<span id="scopeNote"></span>. Click any year, funder, country, scheme or research area, or use the menus below, to filter the whole page. <span id="lede2">Loading about 48,000 awards…</span></p>
 </header>
 <div class="filters" role="group" aria-label="Filters">
+<div class="frow">
 <label class="scope">Awards<select id="f-scope">
 <option value="title">Only AD in title</option>
 <option value="ad" selected>AD in title or description</option>
@@ -81,9 +93,11 @@ a{color:var(--accent)}
 <label>Mechanism<select id="f-type"></select></label>
 <label>Scheme<select id="f-scheme"></select></label>
 <label>Research area<select id="f-subfield"></select></label>
-<label>Search<input id="q" type="search" placeholder="Title, investigator, institution"></label>
 <button id="clear" type="button">Clear filters</button>
-<button id="dl" type="button">Download CSV</button>
+</div>
+<div class="frow">
+<label class="search">Search<input id="q" type="search" placeholder="Title, investigator, institution"></label>
+</div>
 </div>
 <section class="kpis">
 <div class="card"><div class="k" id="kAwards">—</div><div class="lab">Awards</div></div>
@@ -108,10 +122,10 @@ a{color:var(--accent)}
 <section class="card"><div class="head"><h2>Research areas by number of awards</h2><button class="more" data-for="subfield" type="button">Show all</button></div><div class="rows" id="b-subfield"></div></section>
 </div>
 <section class="card">
-<div class="head"><h2>Largest awards</h2><span class="lab" id="tableNote"></span></div>
-<div class="scroll"><table><thead><tr><th>Award</th><th>Funder</th><th>Lead investigator</th><th>Institution</th><th>Country</th><th class="num">Years</th><th class="num">Papers</th><th class="num">Amount (USD)</th></tr></thead><tbody id="awards"></tbody></table></div>
+<div class="head"><h2>Largest awards</h2><span class="tools"><span class="lab" id="tableNote"></span><details class="cols"><summary>Columns</summary><div id="colPick"></div></details><button id="dl" class="dl" type="button">Download CSV</button></span></div>
+<div class="scroll"><table><thead><tr id="awardsHead"></tr></thead><tbody id="awards"></tbody></table></div>
 </section>
-<footer>Source: <a href="https://openalex.org">OpenAlex</a> awards API, query <code>"alzheimer's disease"</code>. Each NIH project is one row, with its yearly awards and supplements added together; sub-awards are left out because their money is already in the parent award. Dollar totals only include grants that list an amount (Fonds de recherche du Québec amounts are left out because the snapshot gives program budgets). Amounts in other currencies are converted to USD at fixed approximate rates. Built from the OpenAlex bulk snapshot of <span id="snap">—</span>; refresh with <code>scripts/scan_snapshot.py</code> then <code>scripts/build_awards.py</code>.</footer>
+<footer>Source: <a href="https://openalex.org">OpenAlex</a> awards, matched on Alzheimer's disease in the title or description. The table's Source column shows the database OpenAlex took each record from (its <code>provenance</code>), and the Columns menu adds the grant number, topic, dates, original-currency amount, ORCID, DOI and a link to the OpenAlex record. Each NIH project is one row, with its yearly awards and supplements added together; sub-awards are left out because their money is already in the parent award. Dollar totals only include grants that list an amount (Fonds de recherche du Québec amounts are left out because the snapshot gives program budgets). Amounts in other currencies are converted to USD at fixed approximate rates. Built from the OpenAlex bulk snapshot of <span id="snap">—</span>; refresh with <code>scripts/scan_snapshot.py</code> then <code>scripts/build_awards.py</code>.</footer>
 </div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
 <script>
@@ -238,16 +252,8 @@ function render() {
   current = rows;
   const top = amt.slice(0, TABLE);
   $('tableNote').textContent = amt.length > TABLE ? `Top ${TABLE} of ${fmtN(amt.length)}` : `${fmtN(amt.length)} awards`;
-  $('awards').replaceChildren(...top.map((r) => {
-    const tr = document.createElement('tr');
-    const yrs = r.year ? (r.end && r.end !== r.year ? `${r.year}–${r.end}` : r.year) : '—';
-    [[r.title, '', r.url], [r.funder + (r.scheme ? ` · ${r.scheme}` : '')], [r.pi || '—'], [r.inst || '—'], [r.country || '—'], [yrs, 'num'], [r.outputs ? fmtN(r.outputs) : '—', 'num'], ['$' + fmtN(r.usd), 'num']].forEach(([t, c, url]) => {
-      const td = document.createElement('td'); if (c) td.className = c;
-      if (url && /^https?:/.test(url)) { const a = document.createElement('a'); a.href = url; a.target = '_blank'; a.rel = 'noopener'; a.textContent = t; td.append(a); } else td.textContent = t;
-      tr.append(td);
-    });
-    return tr;
-  }));
+  tableRows = top;
+  table();
 }
 
 Object.keys(DIMS).forEach((d) => { $('f-' + d).onchange = (e) => { f[d] = e.target.value; render(); }; });
@@ -262,13 +268,70 @@ $('f-scope').onchange = (e) => {
   loadDementia().then(render, (err) => { dementia = null; wide = false; e.target.value = 'ad'; loadError(err); }).finally(() => { e.target.disabled = false; });
 };
 let current = [];
+// Columns of the awards table. "on" marks the default view; the Columns menu toggles the rest.
+const SOURCES = {nih_exporter: 'NIH ExPORTER', kaken: 'KAKEN (Japan)', cihr_opendata: 'CIHR open data', gateway_to_research: 'UKRI Gateway to Research',
+  alz_association: "Alzheimer's Association", grb_most_projects: 'GRB (Taiwan MOST)', crossref_work: 'Crossref (funding in a paper)',
+  nsf_award_search: 'NSF Award Search', brightfocus_grant_search: 'BrightFocus grant search', nhmrc: 'NHMRC (Australia)', addf_portfolio: 'ADDF portfolio',
+  cordis: 'CORDIS (EU)', snsf: 'SNSF data portal', swedish_research_council: 'Swedish Research Council', gepris: 'DFG GEPRIS', anr_opendata: 'ANR open data',
+  zonmw_projects_jsonapi: 'ZonMw projects', fapesp_bv: 'FAPESP BV', fwo_fris: 'FWO (FRIS)', wellcome_trust: 'Wellcome Trust', nihr: 'NIHR',
+  aha_report_builder: 'American Heart Association', nserc_open_data: 'NSERC open data', research_council_norway_project_bank: 'Research Council of Norway',
+  fct: 'FCT (Portugal)', grb_nstc_projects: 'GRB (Taiwan NSTC)', dimensions_cdmrp: 'CDMRP (via Dimensions)', erc: 'ERC', brain_canada: 'Brain Canada',
+  foerderkatalog: 'Förderkatalog (Germany)', mjff_funded_studies: 'Michael J. Fox Foundation', mitacs_projects: 'Mitacs', portal_fis_isciii: 'ISCIII (Spain)',
+  vlaamse_regering_fris: 'Flemish Government (FRIS)', rgc_hk_project_enquiry: 'RGC Hong Kong', usaspending: 'USAspending', erasmus_plus: 'Erasmus+',
+  frqs: 'FRQS (Québec)', hmrf: 'HMRF (Hong Kong)', anid_github: 'ANID (Chile)', gates_foundation: 'Gates Foundation', innovate_uk: 'Innovate UK'};
+const sourceName = (s) => s.split(';').map((x) => SOURCES[x] || x.replace(/_/g, ' ')).join(', ');
+const COLUMNS = [
+  {key: 'title', label: 'Award', on: true, text: (r) => r.title, url: (r) => r.url},
+  {key: 'funder', label: 'Funder', on: true, text: (r) => r.funder + (r.scheme ? ` · ${r.scheme}` : '')},
+  {key: 'grant', label: 'Grant number', text: (r) => r.grant},
+  {key: 'pi', label: 'Lead investigator', on: true, text: (r) => r.pi},
+  {key: 'orcid', label: 'Investigator ORCID', text: (r) => r.orcid, url: (r) => r.orcid && 'https://orcid.org/' + r.orcid},
+  {key: 'inst', label: 'Institution', on: true, text: (r) => r.inst},
+  {key: 'country', label: 'Country', on: true, text: (r) => r.country},
+  {key: 'type', label: 'Mechanism', text: (r) => label('type', r.type)},
+  {key: 'subfield', label: 'Research area', text: (r) => r.subfield},
+  {key: 'topic', label: 'Topic', text: (r) => r.topic},
+  {key: 'field', label: 'Field', text: (r) => r.field},
+  {key: 'years', label: 'Years', on: true, num: true, text: (r) => (r.year ? (r.end && r.end !== r.year ? `${r.year}–${r.end}` : r.year) : '')},
+  {key: 'dates', label: 'Start and end dates', num: true, text: (r) => (r.startDate || r.endDate ? `${r.startDate || '?'} to ${r.endDate || '?'}` : '')},
+  {key: 'outputs', label: 'Papers', on: true, num: true, text: (r) => (r.outputs ? fmtN(r.outputs) : '')},
+  {key: 'usd', label: 'Amount (USD)', on: true, num: true, text: (r) => '$' + fmtN(r.usd)},
+  {key: 'orig', label: 'Amount (original currency)', num: true, text: (r) => (r.amountOrig ? `${fmtN(r.amountOrig)} ${r.currency}` : '')},
+  {key: 'doi', label: 'Award DOI', text: (r) => r.doi.replace('https://doi.org/', ''), url: (r) => r.doi && (r.doi.startsWith('http') ? r.doi : 'https://doi.org/' + r.doi)},
+  {key: 'source', label: 'Source', on: true, text: (r) => sourceName(r.source)},
+  {key: 'records', label: 'Source records merged', num: true, text: (r) => (r.records > 1 ? fmtN(r.records) : '')},
+  {key: 'openalex', label: 'OpenAlex record', text: (r) => r.id, url: (r) => 'https://openalex.org/' + r.id},
+];
+let shown = new Set(COLUMNS.filter((c) => c.on).map((c) => c.key));
+try { const saved = JSON.parse(localStorage.getItem('awardColumns')); if (Array.isArray(saved)) shown = new Set(saved.filter((k) => COLUMNS.some((c) => c.key === k))); } catch (e) {}
+$('colPick').replaceChildren(...COLUMNS.map((c) => {
+  const l = document.createElement('label'), cb = document.createElement('input');
+  cb.type = 'checkbox'; cb.checked = shown.has(c.key);
+  cb.onchange = () => { cb.checked ? shown.add(c.key) : shown.delete(c.key); try { localStorage.setItem('awardColumns', JSON.stringify([...shown])); } catch (e) {} table(); };
+  l.append(cb, c.label); return l;
+}));
+let tableRows = [];
+function table() {
+  const cols = COLUMNS.filter((c) => shown.has(c.key));
+  $('awardsHead').replaceChildren(...cols.map((c) => { const th = document.createElement('th'); if (c.num) th.className = 'num'; th.textContent = c.label; return th; }));
+  $('awards').replaceChildren(...tableRows.map((r) => {
+    const tr = document.createElement('tr');
+    cols.forEach((c) => {
+      const td = document.createElement('td'), t = c.text(r) || '—', url = c.url && c.url(r);
+      if (c.num) td.className = 'num';
+      if (url && /^https?:/.test(url)) { const a = document.createElement('a'); a.href = url; a.target = '_blank'; a.rel = 'noopener'; a.textContent = t; td.append(a); } else td.textContent = t;
+      tr.append(td);
+    });
+    return tr;
+  }));
+}
 document.querySelectorAll('.seg button').forEach((b) => { b.onclick = () => {
   yearMode = b.dataset.mode;
   document.querySelectorAll('.seg button').forEach((x) => x.setAttribute('aria-pressed', x === b));
   yearChart(all.filter((r) => pass(r, 'year')));
 }; });
 $('dl').onclick = () => {
-  const cols = ['id', 'title', 'funder', 'scheme', 'year', 'end', 'usd', 'pi', 'inst', 'country', 'type', 'subfield', 'outputs', 'url'];
+  const cols = ['id', 'title', 'funder', 'grant', 'scheme', 'year', 'end', 'startDate', 'endDate', 'usd', 'amountOrig', 'currency', 'pi', 'orcid', 'inst', 'country', 'type', 'subfield', 'topic', 'field', 'outputs', 'url', 'doi', 'source', 'records'];
   const blob = new Blob([d3.csvFormat(current.map((r) => Object.fromEntries(cols.map((c) => [c, r[c]]))), cols)], {type: 'text/csv'});
   const a = Object.assign(document.createElement('a'), {href: URL.createObjectURL(blob), download: 'ad-awards-filtered.csv'}); a.click(); URL.revokeObjectURL(a.href);
 };
@@ -282,6 +345,9 @@ const unpack = (d, ad) => {
     return {row: d.row[i], id: d.award_id[i], title, funder: L.funder[d.funder[i]], year: str(d.start_year[i]), end: str(d.end_year[i]), usd: d.amount_usd[i] || 0,
       inst, country: L.country[d.country[i]], type: L.funding_type[d.funding_type[i]], scheme: L.scheme[d.scheme[i]], pi, subfield: L.subfield[d.subfield[i]],
       outputs: d.outputs[i] || 0, url: L.url[d.url_prefix[i]] + d.url_rest[i], sub: false, ad,
+      grant: d.grant_number[i], topic: L.topic[d.topic[i]], field: L.field[d.field[i]], startDate: d.start_date[i], endDate: d.end_date[i],
+      amountOrig: d.amount_original[i] || 0, currency: L.currency[d.currency[i]], orcid: d.pi_orcid[i], doi: d.doi[i],
+      source: L.source[d.source[i]], records: d.source_records[i] || 1,
       tAd: AD_RE.test(title), tDem: DEM_RE.test(title), hay: `${title} ${pi} ${inst} ${d.award_id[i]}`.toLowerCase()};
   });
 };

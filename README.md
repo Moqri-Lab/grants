@@ -21,6 +21,8 @@ The page doesn't load `data/awards.csv` itself (14 MB). `build_awards.py` also r
 The scan reads only the needed columns straight from OpenAlex's public S3 bucket, so it needs little disk space. It needs `pyarrow`.
 
 - **NIH projects are merged.** The snapshot lists NIH money as one record per fiscal year and supplement (for example 5U19AG024904-18). These are added up into one row per core project number, which matches the OpenAlex API's own project totals (ADNI4: $172,327,224 in both). The institute code in the project number gives the funder (NIA, NINDS…).
+- **Each row records its source.** `source` is the snapshot's `provenance` field, the database OpenAlex took the record from (`nih_exporter`, `kaken`, `cihr_opendata`, `gateway_to_research`, `crossref_work`…). For merged NIH projects, `source_records` counts how many snapshot records were added together. The `award_id` (G…) opens the original record at `https://openalex.org/<award_id>`.
+- **Extra columns** kept from the snapshot: `grant_number` (the funder's own ID; the core project number for NIH), `topic` and `field` (OpenAlex's primary topic; filled for about 30% of awards), `start_date`, `end_date`, `amount_original` and `currency` (before conversion to USD), `pi_orcid` and `doi`. The table's Columns menu shows any of them.
 - **Sub-awards are left out**, because their money is already inside the parent award.
 - **Currencies** are converted to USD at fixed approximate rates (see `build_awards.py`); the snapshot has no USD amount.
 - **Fonds de recherche du Québec amounts are left out**: the snapshot gives each award its program's whole budget.

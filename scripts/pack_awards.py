@@ -15,9 +15,9 @@ import os
 import re
 import sys
 
-DICT_COLS = ['funder', 'institution', 'country', 'funding_type', 'scheme', 'pi', 'subfield']
-TEXT_COLS = ['award_id', 'title']
-INT_COLS = ['start_year', 'end_year', 'amount_usd', 'outputs']
+DICT_COLS = ['funder', 'institution', 'country', 'funding_type', 'scheme', 'pi', 'subfield', 'topic', 'field', 'currency', 'source']
+TEXT_COLS = ['award_id', 'title', 'grant_number', 'start_date', 'end_date', 'pi_orcid', 'doi']
+INT_COLS = ['start_year', 'end_year', 'amount_usd', 'outputs', 'amount_original', 'source_records']
 URL_SPLIT = re.compile(r'^(.*[/=#])([^/=#]*)$')
 
 

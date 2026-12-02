@@ -89,7 +89,14 @@ def main(scan):
                'pi': ' '.join(x for x in (pi.get('given_name'), pi.get('family_name')) if x).title(),
                'subfield': (topic.get('subfield') or {}).get('display_name') or '', 'outputs': r.get('funded_outputs_count') or 0,
                'ad': bool(r.get('mentions_ad')), 'url': r.get('landing_page_url') or (('https://doi.org/' + r['doi']) if r.get('doi') else ''),
-               'order': (r.get('funder_award_id') or '', r.get('start_year') or 0)}
+               'order': (r.get('funder_award_id') or '', r.get('start_year') or 0),
+               # Extra fields kept from the snapshot, and where each record came from.
+               'grant': m.group(1).upper() if m else (r.get('funder_award_id') or ''),
+               'source': r.get('provenance') or '', 'records': 1,
+               'currency': cur if amount and amount > 0 else '', 'amount': amount if amount and amount > 0 else 0,
+               'start_date': r.get('start_date'), 'end_date': r.get('end_date'),
+               'topic': topic.get('display_name') or '', 'field': (topic.get('field') or {}).get('display_name') or '',
+               'orcid': (pi.get('orcid') or '').replace('https://orcid.org/', ''), 'doi': r.get('doi') or ''}
         p = projects.get(key)
         if p is None:
             projects[key] = rec
@@ -98,19 +105,33 @@ def main(scan):
         merged = dict(latest)
         merged['usd'] = p['usd'] + rec['usd']
         merged['outputs'] = p['outputs'] + rec['outputs']
+        merged['records'] = p['records'] + rec['records']
+        merged['source'] = ';'.join(sorted(set(filter(None, p['source'].split(';') + rec['source'].split(';')))))
+        same_cur = p['currency'] == rec['currency'] or not p['amount'] or not rec['amount']
+        merged['currency'] = (p['currency'] or rec['currency']) if same_cur else ''
+        merged['amount'] = p['amount'] + rec['amount'] if same_cur else 0
+        dates = [x for x in (p['start_date'], rec['start_date']) if x]
+        merged['start_date'] = min(dates) if dates else None
+        dates = [x for x in (p['end_date'], rec['end_date']) if x]
+        merged['end_date'] = max(dates) if dates else None
         merged['ad'] = p['ad'] or rec['ad']
         merged['start'] = min(x for x in (p['start'], rec['start']) if x) if (p['start'] or rec['start']) else None
         merged['end'] = max(x for x in (p['end'], rec['end']) if x) if (p['end'] or rec['end']) else None
-        for k in ('subfield', 'country', 'inst', 'pi', 'url', 'scheme', 'type'):
+        for k in ('subfield', 'country', 'inst', 'pi', 'url', 'scheme', 'type', 'topic', 'field', 'orcid', 'doi'):
             merged[k] = merged[k] or p[k] or rec[k]
         projects[key] = merged
     rows = sorted(projects.values(), key=lambda x: -x['usd'])
     with open(OUT, 'w', newline='') as f:
         w = csv.writer(f)
         w.writerow(['award_id', 'title', 'funder', 'start_year', 'end_year', 'amount_usd', 'institution', 'country', 'funding_type',
-                    'scheme', 'pi', 'subfield', 'outputs', 'scope', 'url'])
+                    'scheme', 'pi', 'subfield', 'outputs', 'scope', 'url',
+                    'grant_number', 'topic', 'field', 'start_date', 'end_date', 'amount_original', 'currency', 'pi_orcid', 'doi',
+                    'source', 'source_records'])
         w.writerows((x['id'], x['title'], x['funder'], x['start'] or '', x['end'] or '', x['usd'] or '', x['inst'], x['country'],
-                     x['type'], x['scheme'], x['pi'], x['subfield'], x['outputs'], 'ad' if x['ad'] else 'dementia', x['url']) for x in rows)
+                     x['type'], x['scheme'], x['pi'], x['subfield'], x['outputs'], 'ad' if x['ad'] else 'dementia', x['url'],
+                     x['grant'], x['topic'], x['field'], x['start_date'] or '', x['end_date'] or '',
+                     round(x['amount']) if x['amount'] else '', x['currency'] if x['amount'] else '', x['orcid'], x['doi'],
+                     x['source'], x['records']) for x in rows)
     with open(os.path.join(os.path.dirname(OUT), 'snapshot.txt'), 'w') as f:
         f.write(snap + '\n')
     print(f'{len(rows):,} awards (snapshot {snap}) -> {OUT}')
