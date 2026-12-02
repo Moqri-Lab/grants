@@ -1,26 +1,30 @@
 # Alzheimer's disease funding dashboard
 
-A static dashboard of Alzheimer's disease research funding built from the [OpenAlex](https://openalex.org) awards API.
+A static dashboard of Alzheimer's disease research funding, built from the [OpenAlex](https://openalex.org) bulk awards snapshot (17.9 million awards). Live at https://moqri-lab.org/grants/.
 
-It covers every OpenAlex award that matches `"alzheimer's disease"` (about 19,700). All awards are stored as rows in `data/awards.csv`, and the page computes every chart in the browser, so you can pick any **start year, funder, country or funding mechanism**, by clicking a bar or using the menus, and the whole page follows.
+`data/awards.csv` holds every award whose title or description mentions Alzheimer's disease (about 34,600), plus about 13,500 that mention another dementia (dementia, Lewy body, frontotemporal degeneration, MCI, ADRD). The page computes every chart in the browser, so you can:
 
-- **Counts** (awards per year, by funder, by country) include every matching award.
-- **Dollar totals** include only awards that list an amount (about 16,600) and leave out sub-awards to avoid double counting.
+- pick any **start year, funder, country, funding mechanism, funding scheme (R01, U19…) or research area** by clicking a bar or using the menus, and the whole page follows;
+- search titles, investigators and institutions;
+- include other dementias, or keep only awards that name the disease in their title;
+- download the filtered awards as CSV.
 
-## View
-
-Open `index.html` through a local server (`python -m http.server`), or see the live page at https://moqri-lab.org/grants/.
-
-## Refresh the data
+## How the data is built
 
 ```bash
-OPENALEX_API_KEY=your_key python scripts/fetch_data.py
+python scripts/scan_snapshot.py /tmp/ad_awards.parquet   # reads s3://openalex/data/parquet/awards/ (~5.5 GB) file by file; no API key
+python scripts/build_awards.py /tmp/ad_awards.parquet    # writes data/awards.csv and data/snapshot.txt
 ```
 
-This rewrites `data/awards.csv` (about 110 requests). Set `OPENALEX_API_KEY` to a free key from https://openalex.org/settings/api; without one, requests share a small daily budget with everyone on your network and the pull can fail with HTTP 429.
+The scan reads only the needed columns straight from OpenAlex's public S3 bucket, so it needs little disk space. It needs `pyarrow`.
+
+- **NIH projects are merged.** The snapshot lists NIH money as one record per fiscal year and supplement (for example 5U19AG024904-18). These are added up into one row per core project number, which matches the OpenAlex API's own project totals (ADNI4: $172,327,224 in both). The institute code in the project number gives the funder (NIA, NINDS…).
+- **Sub-awards are left out**, because their money is already inside the parent award.
+- **Currencies** are converted to USD at fixed approximate rates (see `build_awards.py`); the snapshot has no USD amount.
+- **Fonds de recherche du Québec amounts are left out**: the snapshot gives each award its program's whole budget.
 
 ## Caveats
 
+- Matching is on text, so an award that only mentions Alzheimer's in passing is included unless you tick "Only if named in the title".
 - The most recent start years are incomplete while OpenAlex is still adding their grants.
-- Grants without a dollar amount in OpenAlex can't appear in the largest-awards list.
-- The text search can miss grants that don't use the exact phrase "Alzheimer's disease" (for example "AD/ADRD" or "dementia").
+- Awards without an amount count toward award numbers but not dollar totals.

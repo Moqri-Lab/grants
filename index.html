@@ -15,7 +15,11 @@ h1{font:400 clamp(28px,4vw,40px)/1.1 Georgia,serif;margin:0}
 @media (min-width:700px){.filters{position:sticky;top:0;z-index:2}}
 .filters{background:var(--bg);padding:10px 0;border-bottom:1px solid var(--line);display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .filters label{display:flex;flex-direction:column;font-size:12px;color:var(--muted);gap:2px;flex:1 1 10em;max-width:18em}
-.filters button{align-self:flex-end}
+.filters button,.filters .check{align-self:flex-end}
+.filters .check{flex-direction:row;align-items:center;gap:6px;font-size:14px;color:var(--fg);flex:0 0 auto;padding:4px 0}
+input[type=search]{font:inherit;font-size:14px;padding:4px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg)}
+td a{color:inherit;text-decoration-color:var(--quiet)}
+td a:hover{color:var(--accent)}
 select,button{font:inherit;font-size:14px;padding:4px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg);max-width:100%}
 button{cursor:pointer}
 button:disabled{opacity:.45;cursor:default}
@@ -56,19 +60,26 @@ a{color:var(--accent)}
 <div class="ad">
 <header>
 <h1>Alzheimer's disease research funding</h1>
-<p class="lede">Grants in OpenAlex that mention “Alzheimer's disease”. Click any year, funder, country or mechanism, or use the menus below, to filter the whole page. <span id="lede2"></span></p>
+<p class="lede">Research grants in OpenAlex whose title or description mentions Alzheimer's disease<span id="scopeNote"></span>. Click any year, funder, country, scheme or research area, or use the menus below, to filter the whole page. <span id="lede2">Loading about 48,000 awards…</span></p>
 </header>
 <div class="filters" role="group" aria-label="Filters">
 <label>Start year<select id="f-year"></select></label>
 <label>Funder<select id="f-funder"></select></label>
 <label>Country<select id="f-country"></select></label>
 <label>Mechanism<select id="f-type"></select></label>
+<label>Scheme<select id="f-scheme"></select></label>
+<label>Research area<select id="f-subfield"></select></label>
+<label>Search<input id="q" type="search" placeholder="Title, investigator, institution"></label>
+<label class="check"><input id="scope" type="checkbox"> Include other dementias</label>
+<label class="check"><input id="strict" type="checkbox"> Only if named in the title</label>
 <button id="clear" type="button">Clear filters</button>
+<button id="dl" type="button">Download CSV</button>
 </div>
 <section class="kpis">
 <div class="card"><div class="k" id="kAwards">—</div><div class="lab">Awards</div></div>
 <div class="card"><div class="k" id="kUsd">—</div><div class="lab">Total listed (USD), <span id="kAmtN">—</span> awards with an amount</div></div>
 <div class="card"><div class="k" id="kPeak">—</div><div class="lab">Busiest start year, <span id="kPeakN">—</span> awards</div></div>
+<div class="card"><div class="k" id="kOut">—</div><div class="lab">Publications linked to these awards</div></div>
 </section>
 <section class="card">
 <div class="head"><h2>New awards per start year</h2></div>
@@ -83,11 +94,15 @@ a{color:var(--accent)}
 <section class="card"><div class="head"><h2>Dollars by funder</h2><button class="more" data-for="funderUsd" type="button">Show all</button></div><div class="rows" id="b-funderUsd"></div></section>
 <section class="card"><div class="head"><h2>Dollars by funding mechanism</h2></div><div class="rows" id="b-type"></div></section>
 </div>
+<div class="two">
+<section class="card"><div class="head"><h2>Dollars by funding scheme</h2><button class="more" data-for="scheme" type="button">Show all</button></div><div class="rows" id="b-scheme"></div></section>
+<section class="card"><div class="head"><h2>Research areas by number of awards</h2><button class="more" data-for="subfield" type="button">Show all</button></div><div class="rows" id="b-subfield"></div></section>
+</div>
 <section class="card">
 <div class="head"><h2>Largest awards</h2><span class="lab" id="tableNote"></span></div>
-<div class="scroll"><table><thead><tr><th>Award</th><th>Funder</th><th>Institution</th><th>Country</th><th class="num">Start</th><th class="num">Amount (USD)</th></tr></thead><tbody id="awards"></tbody></table></div>
+<div class="scroll"><table><thead><tr><th>Award</th><th>Funder</th><th>Lead investigator</th><th>Institution</th><th>Country</th><th class="num">Years</th><th class="num">Papers</th><th class="num">Amount (USD)</th></tr></thead><tbody id="awards"></tbody></table></div>
 </section>
-<footer>Source: <a href="https://openalex.org">OpenAlex</a> awards API, query <code>"alzheimer's disease"</code>. Dollar totals leave out sub-awards to avoid double counting, and only include grants that list an amount. Refresh with <code>python scripts/fetch_data.py</code>.</footer>
+<footer>Source: <a href="https://openalex.org">OpenAlex</a> awards API, query <code>"alzheimer's disease"</code>. Each NIH project is one row, with its yearly awards and supplements added together; sub-awards are left out because their money is already in the parent award. Dollar totals only include grants that list an amount (Fonds de recherche du Québec amounts are left out because the snapshot gives program budgets). Amounts in other currencies are converted to USD at fixed approximate rates. Built from the OpenAlex bulk snapshot of <span id="snap">—</span>; refresh with <code>scripts/scan_snapshot.py</code> then <code>scripts/build_awards.py</code>.</footer>
 </div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
 <script>
@@ -95,14 +110,16 @@ a{color:var(--accent)}
 const $ = (id) => document.getElementById(id);
 const fmtN = d3.format(',');
 const fmtUSD = (v) => '$' + d3.format('.3~s')(v).replace('G', 'B');
-const DIMS = {year: 'Start year', funder: 'Funder', country: 'Country', type: 'Mechanism'};
+const DIMS = {year: 'Start year', funder: 'Funder', country: 'Country', type: 'Mechanism', scheme: 'Scheme', subfield: 'Research area'};
 const TOP = 12, TABLE = 300;
-const f = {year: '', funder: '', country: '', type: ''};
+const f = {year: '', funder: '', country: '', type: '', scheme: '', subfield: ''};
+let q = '', wide = false, strict = false;
+const AD_RE = /alzheimer/i, DEM_RE = /alzheimer|dementia|lewy bod|frontotemporal (lobar )?degeneration|neurocognitive disorder|\badrd\b|mild cognitive impairment/i;
 const expanded = {};
 let all = [];
 
 // Rows matching every filter except `skip`, so a chart still shows its own options.
-const pass = (r, skip) => Object.keys(f).every((d) => d === skip || !f[d] || String(r[d]) === f[d]);
+const pass = (r, skip) => (wide || r.ad) && (!strict || (wide ? r.tDem : r.tAd)) && (!q || r.hay.includes(q)) && Object.keys(f).every((d) => d === skip || !f[d] || String(r[d]) === f[d]);
 const label = (d, k) => (d === 'type' ? k.replace(/_/g, ' ') : k);
 
 function set(d, k) {
@@ -178,34 +195,57 @@ function render() {
   $('kAmtN').textContent = fmtN(amt.length);
   const peak = counts(rows, 'year')[0];
   $('kPeak').textContent = peak ? peak.k : '—'; $('kPeakN').textContent = peak ? fmtN(peak.v) : '0';
+  $('kOut').textContent = fmtN(d3.sum(rows, (r) => r.outputs));
+  $('scopeNote').textContent = wide ? ' or another dementia (dementia, Lewy body, frontotemporal degeneration, MCI, ADRD)' : '';
   const active = Object.keys(f).filter((d) => f[d]).map((d) => `${DIMS[d]}: ${label(d, f[d])}`);
+  if (q) active.push(`Search: “${q}”`);
+  if (strict) active.push('named in the title');
   $('lede2').textContent = active.length ? 'Showing ' + active.join(' · ') + '.' : '';
-  $('clear').disabled = !active.length;
+  $('clear').disabled = !active.length && !wide;
   Object.keys(DIMS).forEach((d) => fillSelect(d, all.filter((r) => pass(r, d))));
   yearChart(all.filter((r) => pass(r, 'year')));
   bars('b-funder', 'funder', counts(all.filter((r) => pass(r, 'funder')), 'funder'), fmtN);
   bars('b-country', 'country', counts(all.filter((r) => pass(r, 'country')), 'country'), fmtN);
   bars('b-funderUsd', 'funder', dollars(all.filter((r) => pass(r, 'funder')), 'funder'), fmtUSD);
   bars('b-type', 'type', dollars(all.filter((r) => pass(r, 'type')), 'type'), fmtUSD);
+  bars('b-scheme', 'scheme', dollars(all.filter((r) => pass(r, 'scheme') && r.scheme), 'scheme'), fmtUSD);
+  bars('b-subfield', 'subfield', counts(all.filter((r) => pass(r, 'subfield')), 'subfield'), fmtN);
+  current = rows;
   const top = amt.slice(0, TABLE);
   $('tableNote').textContent = amt.length > TABLE ? `Top ${TABLE} of ${fmtN(amt.length)}` : `${fmtN(amt.length)} awards`;
   $('awards').replaceChildren(...top.map((r) => {
     const tr = document.createElement('tr');
-    [[r.title], [r.funder], [r.inst || '—'], [r.country || '—'], [r.year, 'num'], ['$' + fmtN(r.usd), 'num']].forEach(([t, c]) => {
-      const td = document.createElement('td'); if (c) td.className = c; td.textContent = t; tr.append(td);
+    const yrs = r.year ? (r.end && r.end !== r.year ? `${r.year}–${r.end}` : r.year) : '—';
+    [[r.title, '', r.url], [r.funder + (r.scheme ? ` · ${r.scheme}` : '')], [r.pi || '—'], [r.inst || '—'], [r.country || '—'], [yrs, 'num'], [r.outputs ? fmtN(r.outputs) : '—', 'num'], ['$' + fmtN(r.usd), 'num']].forEach(([t, c, url]) => {
+      const td = document.createElement('td'); if (c) td.className = c;
+      if (url && /^https?:/.test(url)) { const a = document.createElement('a'); a.href = url; a.target = '_blank'; a.rel = 'noopener'; a.textContent = t; td.append(a); } else td.textContent = t;
+      tr.append(td);
     });
     return tr;
   }));
 }
 
 Object.keys(DIMS).forEach((d) => { $('f-' + d).onchange = (e) => { f[d] = e.target.value; render(); }; });
-$('clear').onclick = () => { Object.keys(f).forEach((d) => { f[d] = ''; }); render(); };
+$('clear').onclick = () => { Object.keys(f).forEach((d) => { f[d] = ''; }); q = ''; $('q').value = ''; strict = wide = false; $('strict').checked = $('scope').checked = false; render(); };
+let qt; $('q').oninput = (e) => { clearTimeout(qt); qt = setTimeout(() => { q = e.target.value.trim().toLowerCase(); render(); }, 200); };
+$('scope').onchange = (e) => { wide = e.target.checked; render(); };
+$('strict').onchange = (e) => { strict = e.target.checked; render(); };
+let current = [];
+$('dl').onclick = () => {
+  const cols = ['id', 'title', 'funder', 'scheme', 'year', 'end', 'usd', 'pi', 'inst', 'country', 'type', 'subfield', 'outputs', 'url'];
+  const blob = new Blob([d3.csvFormat(current.map((r) => Object.fromEntries(cols.map((c) => [c, r[c]]))), cols)], {type: 'text/csv'});
+  const a = Object.assign(document.createElement('a'), {href: URL.createObjectURL(blob), download: 'ad-awards-filtered.csv'}); a.click(); URL.revokeObjectURL(a.href);
+};
 document.querySelectorAll('.more').forEach((b) => { b.onclick = () => { const id = 'b-' + b.dataset.for; expanded[id] = !expanded[id]; render(); }; });
 
 d3.csv('data/awards.csv').then((data) => {
-  all = data.map((r) => ({id: r.award_id, title: r.title, funder: r.funder, year: r.start_year, usd: +r.amount_usd || 0,
-    inst: r.institution, country: r.country, type: r.funding_type, sub: r.sub_award === '1'}))
+  all = data.map((r) => ({id: r.award_id, title: r.title, funder: r.funder, year: r.start_year, end: r.end_year, usd: +r.amount_usd || 0,
+    inst: r.institution, country: r.country, type: r.funding_type, scheme: r.scheme, pi: r.pi, subfield: r.subfield,
+    outputs: +r.outputs || 0, url: r.url, sub: r.sub_award === '1', ad: r.scope !== 'dementia',
+    tAd: AD_RE.test(r.title), tDem: DEM_RE.test(r.title),
+    hay: `${r.title} ${r.pi} ${r.institution} ${r.award_id}`.toLowerCase()}))
     .sort((a, b) => b.usd - a.usd);
+  d3.text('data/snapshot.txt').then((t) => { $('snap').textContent = t.trim(); }).catch(() => {});
   render();
   let w = $('yearChart').clientWidth;
   new ResizeObserver(() => { if ($('yearChart').clientWidth !== w) { w = $('yearChart').clientWidth; yearChart(all.filter((r) => pass(r, 'year'))); } }).observe($('yearChart'));
