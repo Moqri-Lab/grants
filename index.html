@@ -17,6 +17,7 @@ h1{font:400 clamp(28px,4vw,40px)/1.1 Georgia,serif;margin:0}
 .filters{background:var(--bg);padding:10px 0;border-bottom:1px solid var(--line);display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .filters label{display:flex;flex-direction:column;font-size:12px;color:var(--muted);gap:2px;flex:1 1 10em;max-width:18em}
 .filters button,.filters .check{align-self:flex-end}
+.filters .scope{flex:0 0 auto;max-width:none}
 .filters .check{flex-direction:row;align-items:center;gap:6px;font-size:14px;color:var(--fg);flex:0 0 auto;padding:4px 0}
 input[type=search]{font:inherit;font-size:14px;padding:4px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg)}
 td a{color:inherit;text-decoration-color:var(--quiet)}
@@ -66,9 +67,14 @@ a{color:var(--accent)}
 <div class="ad">
 <header>
 <h1>Alzheimer's disease research funding</h1>
-<p class="lede">Research grants in OpenAlex whose title or description mentions Alzheimer's disease<span id="scopeNote"></span>. Click any year, funder, country, scheme or research area, or use the menus below, to filter the whole page. <span id="lede2">Loading about 48,000 awards…</span></p>
+<p class="lede">Research grants in OpenAlex whose <span id="scopeWhere">title or description</span> mentions Alzheimer's disease<span id="scopeNote"></span>. Click any year, funder, country, scheme or research area, or use the menus below, to filter the whole page. <span id="lede2">Loading about 48,000 awards…</span></p>
 </header>
 <div class="filters" role="group" aria-label="Filters">
+<label class="scope">Awards<select id="f-scope">
+<option value="title">Only AD in title</option>
+<option value="ad" selected>AD in title or description</option>
+<option value="all">All dementias</option>
+</select></label>
 <label>Start year<select id="f-year"></select></label>
 <label>Funder<select id="f-funder"></select></label>
 <label>Country<select id="f-country"></select></label>
@@ -76,8 +82,6 @@ a{color:var(--accent)}
 <label>Scheme<select id="f-scheme"></select></label>
 <label>Research area<select id="f-subfield"></select></label>
 <label>Search<input id="q" type="search" placeholder="Title, investigator, institution"></label>
-<label class="check"><input id="scope" type="checkbox"> Include other dementias</label>
-<label class="check"><input id="strict" type="checkbox"> Only if named in the title</label>
 <button id="clear" type="button">Clear filters</button>
 <button id="dl" type="button">Download CSV</button>
 </div>
@@ -217,12 +221,12 @@ function render() {
   $('kUsd').textContent = fmtUSD(d3.sum(amt, (r) => r.usd));
   $('kAmtN').textContent = fmtN(amt.length);
   $('kOut').textContent = fmtN(d3.sum(rows, (r) => r.outputs));
+  $('scopeWhere').textContent = strict ? 'title' : 'title or description';
   $('scopeNote').textContent = wide ? ' or another dementia (dementia, Lewy body, frontotemporal degeneration, MCI, ADRD)' : '';
   const active = Object.keys(f).filter((d) => f[d]).map((d) => `${DIMS[d]}: ${label(d, f[d])}`);
   if (q) active.push(`Search: “${q}”`);
-  if (strict) active.push('named in the title');
   $('lede2').textContent = active.length ? 'Showing ' + active.join(' · ') + '.' : '';
-  $('clear').disabled = !active.length && !wide;
+  $('clear').disabled = !active.length && !wide && !strict;
   Object.keys(DIMS).forEach((d) => fillSelect(d, all.filter((r) => pass(r, d))));
   yearChart(all.filter((r) => pass(r, 'year')));
   bars('b-funder', 'funder', counts(all.filter((r) => pass(r, 'funder')), 'funder'), fmtN);
@@ -247,15 +251,16 @@ function render() {
 }
 
 Object.keys(DIMS).forEach((d) => { $('f-' + d).onchange = (e) => { f[d] = e.target.value; render(); }; });
-$('clear').onclick = () => { Object.keys(f).forEach((d) => { f[d] = ''; }); q = ''; $('q').value = ''; strict = wide = false; $('strict').checked = $('scope').checked = false; render(); };
+$('clear').onclick = () => { Object.keys(f).forEach((d) => { f[d] = ''; }); q = ''; $('q').value = ''; strict = wide = false; $('f-scope').value = 'ad'; render(); };
 let qt; $('q').oninput = (e) => { clearTimeout(qt); qt = setTimeout(() => { q = e.target.value.trim().toLowerCase(); render(); }, 200); };
-$('scope').onchange = (e) => {
-  wide = e.target.checked;
+// One menu for which awards count: AD named in the title, AD anywhere in title or description, or any dementia.
+$('f-scope').onchange = (e) => {
+  const v = e.target.value;
+  strict = v === 'title'; wide = v === 'all';
   if (!wide) { render(); return; }
   e.target.disabled = true;
-  loadDementia().then(render, (err) => { dementia = null; wide = e.target.checked = false; loadError(err); }).finally(() => { e.target.disabled = false; });
+  loadDementia().then(render, (err) => { dementia = null; wide = false; e.target.value = 'ad'; loadError(err); }).finally(() => { e.target.disabled = false; });
 };
-$('strict').onchange = (e) => { strict = e.target.checked; render(); };
 let current = [];
 document.querySelectorAll('.seg button').forEach((b) => { b.onclick = () => {
   yearMode = b.dataset.mode;
