@@ -9,6 +9,8 @@ own conversion, so totals can differ slightly from the API's amount_usd.
 import csv, json, os, re, sys, urllib.request
 import pyarrow.fs as fs, pyarrow.parquet as pq
 
+import pack_awards  # scripts/pack_awards.py, next to this file
+
 OUT = os.path.join(os.path.dirname(__file__), '..', 'data', 'awards.csv')
 
 # USD per unit of currency (approximate 2015-2025 averages).
@@ -112,6 +114,7 @@ def main(scan):
     with open(os.path.join(os.path.dirname(OUT), 'snapshot.txt'), 'w') as f:
         f.write(snap + '\n')
     print(f'{len(rows):,} awards (snapshot {snap}) -> {OUT}')
+    pack_awards.main(OUT)  # the compact JSON files the page actually loads
     if unknown:
         print('amounts left out, currency without a rate:', unknown)
 

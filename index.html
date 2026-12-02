@@ -249,7 +249,12 @@ function render() {
 Object.keys(DIMS).forEach((d) => { $('f-' + d).onchange = (e) => { f[d] = e.target.value; render(); }; });
 $('clear').onclick = () => { Object.keys(f).forEach((d) => { f[d] = ''; }); q = ''; $('q').value = ''; strict = wide = false; $('strict').checked = $('scope').checked = false; render(); };
 let qt; $('q').oninput = (e) => { clearTimeout(qt); qt = setTimeout(() => { q = e.target.value.trim().toLowerCase(); render(); }, 200); };
-$('scope').onchange = (e) => { wide = e.target.checked; render(); };
+$('scope').onchange = (e) => {
+  wide = e.target.checked;
+  if (!wide) { render(); return; }
+  e.target.disabled = true;
+  loadDementia().then(render, (err) => { dementia = null; wide = e.target.checked = false; loadError(err); }).finally(() => { e.target.disabled = false; });
+};
 $('strict').onchange = (e) => { strict = e.target.checked; render(); };
 let current = [];
 document.querySelectorAll('.seg button').forEach((b) => { b.onclick = () => {
@@ -264,18 +269,29 @@ $('dl').onclick = () => {
 };
 document.querySelectorAll('.more').forEach((b) => { b.onclick = () => { const id = 'b-' + b.dataset.for; expanded[id] = !expanded[id]; render(); }; });
 
-d3.csv('data/awards.csv').then((data) => {
-  all = data.map((r) => ({id: r.award_id, title: r.title, funder: r.funder, year: r.start_year, end: r.end_year, usd: +r.amount_usd || 0,
-    inst: r.institution, country: r.country, type: r.funding_type, scheme: r.scheme, pi: r.pi, subfield: r.subfield,
-    outputs: +r.outputs || 0, url: r.url, sub: r.sub_award === '1', ad: r.scope !== 'dementia',
-    tAd: AD_RE.test(r.title), tDem: DEM_RE.test(r.title),
-    hay: `${r.title} ${r.pi} ${r.institution} ${r.award_id}`.toLowerCase()}))
-    .sort((a, b) => b.usd - a.usd);
+// Data comes packed by scripts/pack_awards.py: one array per column, with repeated text in lookup lists.
+const unpack = (d, ad) => {
+  const L = d.lookups, str = (v) => (v == null ? '' : String(v));
+  return d3.range(d.n).map((i) => {
+    const title = d.title[i], pi = L.pi[d.pi[i]], inst = L.institution[d.institution[i]];
+    return {row: d.row[i], id: d.award_id[i], title, funder: L.funder[d.funder[i]], year: str(d.start_year[i]), end: str(d.end_year[i]), usd: d.amount_usd[i] || 0,
+      inst, country: L.country[d.country[i]], type: L.funding_type[d.funding_type[i]], scheme: L.scheme[d.scheme[i]], pi, subfield: L.subfield[d.subfield[i]],
+      outputs: d.outputs[i] || 0, url: L.url[d.url_prefix[i]] + d.url_rest[i], sub: false, ad,
+      tAd: AD_RE.test(title), tDem: DEM_RE.test(title), hay: `${title} ${pi} ${inst} ${d.award_id[i]}`.toLowerCase()};
+  });
+};
+const setAll = (rows) => { all = rows.sort((a, b) => a.row - b.row); };  // awards.csv is already largest first
+const loadError = (e) => { document.querySelector('.lede').textContent = 'Could not load data: ' + e.message; };
+// Other-dementia awards are fetched only the first time someone ticks "Include other dementias".
+let dementia = null;
+const loadDementia = () => dementia || (dementia = d3.json('data/awards-dementia.json').then((d) => { setAll(all.concat(unpack(d, false))); }));
+d3.json('data/awards-ad.json').then((d) => {
+  setAll(unpack(d, true));
   d3.text('data/snapshot.txt').then((t) => { $('snap').textContent = t.trim(); }).catch(() => {});
   render();
   let w = $('yearChart').clientWidth;
   new ResizeObserver(() => { if ($('yearChart').clientWidth !== w) { w = $('yearChart').clientWidth; yearChart(all.filter((r) => pass(r, 'year'))); } }).observe($('yearChart'));
-}).catch((e) => { document.querySelector('.lede').textContent = 'Could not load data: ' + e.message; });
+}).catch(loadError);
 }
 </script>
 </body>

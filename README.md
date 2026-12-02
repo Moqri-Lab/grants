@@ -13,8 +13,10 @@ A static dashboard of Alzheimer's disease research funding, built from the [Open
 
 ```bash
 python scripts/scan_snapshot.py /tmp/ad_awards.parquet   # reads s3://openalex/data/parquet/awards/ (~5.5 GB) file by file; no API key
-python scripts/build_awards.py /tmp/ad_awards.parquet    # writes data/awards.csv and data/snapshot.txt
+python scripts/build_awards.py /tmp/ad_awards.parquet    # writes data/awards.csv, data/snapshot.txt and the packed JSON
 ```
+
+The page doesn't load `data/awards.csv` itself (14 MB). `build_awards.py` also runs `scripts/pack_awards.py`, which writes the same data as compact, column-by-column JSON: `data/awards-ad.json` (about 2 MB over the network) loads when the page opens, and `data/awards-dementia.json` (about 0.9 MB) loads only when someone ticks "Include other dementias". If you edit `awards.csv` by hand, run `python scripts/pack_awards.py` afterwards.
 
 The scan reads only the needed columns straight from OpenAlex's public S3 bucket, so it needs little disk space. It needs `pyarrow`.
 
