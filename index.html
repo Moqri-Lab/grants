@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AD Funding Dashboard</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#10161c);--panel:light-dark(#f6f8fa,#18212a);--line:light-dark(#dde3e8,#2a3540);--fg:light-dark(#14181c,#e8edf1);--muted:light-dark(#5b6770,#9aa7b1);--accent:light-dark(#2f5fd0,#7aa2ff);--quiet:light-dark(#c3ccd4,#3c4a56)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+.ad{max-width:1240px;margin:0 auto;padding:32px max(4vw,16px);display:grid;gap:20px}
+h1{font:400 clamp(28px,4vw,40px)/1.1 Georgia,serif;margin:0}
+.lede{color:var(--muted);margin:8px 0 0;max-width:72ch}
+.lede b{color:var(--fg);font-weight:600}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(11em,1fr));gap:12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:18px}
+.k{font:400 34px/1.1 Georgia,serif;font-variant-numeric:tabular-nums}
+.lab{color:var(--muted);font-size:13px;margin-top:4px}
+h2{font-size:16px;font-weight:600;margin:0 0 10px}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:12px}
+.fig{position:relative;height:300px}
+.rows{display:grid;gap:6px}
+.row{display:grid;grid-template-columns:minmax(0,13em) minmax(0,1fr) 4.5em;gap:8px;align-items:center;font-size:13px}
+.row .n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bar{display:block;height:14px;border-radius:2px;background:var(--quiet)}
+.row:first-child .bar{background:var(--accent)}
+.v{text-align:right;font-variant-numeric:tabular-nums}
+.scroll{overflow:auto;max-height:540px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{position:sticky;top:0;background:var(--panel);font-weight:600}
+.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.tip{position:absolute;pointer-events:none;background:var(--bg);border:1px solid var(--line);box-shadow:0 4px 14px rgb(0 0 0/.15);border-radius:6px;padding:6px 8px;font-size:12px;white-space:nowrap}
+.axis text{fill:var(--muted);font-size:12px}
+.axis path,.axis line{stroke:var(--line)}
+.note,footer{color:var(--muted);font-size:13px;margin:8px 0 0}
+.head{display:flex;justify-content:space-between;gap:12px;align-items:baseline;flex-wrap:wrap}
+select{flex:0 1 auto;width:auto;font:inherit;padding:4px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg);max-width:100%}
+a{color:var(--accent)}
+</style>
+</head>
+<body>
+<div class="ad">
+<header>
+<h1>Alzheimer's disease research funding</h1>
+<p class="lede">Grants in OpenAlex that mention “Alzheimer's disease”. <b id="leadName">—</b> holds the most, with <b id="leadN">—</b> awards. Dollar figures cover the <span id="sampleN2">—</span> largest grants (<span id="share">—</span> of the <span id="withAmt">—</span> awards that list an amount); sub-awards are excluded.</p>
+</header>
+<section class="kpis">
+<div class="card"><div class="k" id="total">—</div><div class="lab">AD awards in OpenAlex</div></div>
+<div class="card"><div class="k" id="sampleUsd">—</div><div class="lab">Value of the <span id="sampleN">—</span> largest awards (USD)</div></div>
+<div class="card"><div class="k" id="peakYear">—</div><div class="lab">Busiest start year, <span id="peakN">—</span> awards</div></div>
+</section>
+<section class="card">
+<h2>New awards per start year</h2>
+<div class="fig" id="yearChart"></div>
+<p class="note">The most recent years (grey) look lower partly because OpenAlex is still adding their grants.</p>
+</section>
+<div class="two">
+<section class="card"><h2>Top funders by number of awards</h2><div class="rows" id="funderBars"></div></section>
+<section class="card"><h2>Top countries of the receiving institution</h2><div class="rows" id="countryBars"></div></section>
+</div>
+<div class="two">
+<section class="card"><h2>Dollars by funder, largest awards</h2><div class="rows" id="usdBars"></div></section>
+<section class="card"><h2>Funding mechanism, largest awards</h2><div class="rows" id="typeBars"></div></section>
+</div>
+<section class="card">
+<div class="head"><h2>Largest awards</h2><select id="funderPick" aria-label="Funder"><option value="">All funders</option></select></div>
+<div class="scroll"><table><thead><tr><th>Award</th><th>Funder</th><th>Institution</th><th class="num">Start</th><th class="num">Amount (USD)</th></tr></thead><tbody id="awards"></tbody></table></div>
+</section>
+<footer>Source: <a href="https://openalex.org">OpenAlex</a> awards API, query <code>"alzheimer's disease"</code>. Snapshot 2 Dec 2026; refresh with <code>python scripts/fetch_data.py</code>.</footer>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+<script>
+{
+const $ = (id) => document.getElementById(id);
+const fmtN = d3.format(',');
+const fmtUSD = (v) => '$' + d3.format('.3~s')(v).replace('G', 'B');
+const load = (n) => d3.csv('data/' + n + '.csv');
+
+function bars(el, rows, fmt) {
+  const max = d3.max(rows, (r) => r.v) || 1;
+  el.replaceChildren(...rows.map((r) => {
+    const row = document.createElement('div'); row.className = 'row';
+    const n = document.createElement('span'); n.className = 'n'; n.textContent = r.k; n.title = r.k;
+    const track = document.createElement('span');
+    const bar = document.createElement('span'); bar.className = 'bar'; bar.style.width = (100 * r.v / max) + '%';
+    track.append(bar);
+    const v = document.createElement('span'); v.className = 'v'; v.textContent = fmt(r.v);
+    row.append(n, track, v); return row;
+  }));
+}
+const sumBy = (rows, key) => d3.rollups(rows, (g) => ({usd: d3.sum(g, (r) => +r.amount_usd), n: g.length}), (r) => r[key] || 'unspecified')
+  .map(([k, s]) => ({k: `${String(k).replace(/_/g, ' ')} (${s.n})`, v: s.usd})).sort((a, b) => b.v - a.v);
+
+function yearChart(rows) {
+  const el = $('yearChart'); el.replaceChildren();
+  const W = el.clientWidth, H = el.clientHeight, m = {t: 12, r: 8, b: 26, l: 48};
+  const x = d3.scaleBand().domain(rows.map((r) => r.year)).range([m.l, W - m.r]).padding(0.15);
+  const y = d3.scaleLinear().domain([0, d3.max(rows, (r) => r.n)]).nice().range([H - m.b, m.t]);
+  const svg = d3.select(el).append('svg').attr('width', W).attr('height', H).attr('role', 'img').attr('aria-label', "New Alzheimer's disease awards per start year");
+  svg.append('g').style('stroke', 'var(--line)').selectAll('line').data(y.ticks(5)).join('line').attr('x1', m.l).attr('x2', W - m.r).attr('y1', y).attr('y2', y);
+  const step = W < 520 ? 10 : 5;
+  svg.append('g').attr('class', 'axis').attr('transform', `translate(0,${H - m.b})`).call(d3.axisBottom(x).tickValues(x.domain().filter((v) => v % step === 0)).tickSizeOuter(0));
+  svg.append('g').attr('class', 'axis').attr('transform', `translate(${m.l},0)`).call(d3.axisLeft(y).ticks(5).tickFormat(fmtN).tickSize(0)).call((g) => g.select('.domain').remove());
+  const tip = document.createElement('div'); tip.className = 'tip'; tip.hidden = true; el.append(tip);
+  svg.append('g').selectAll('rect').data(rows).join('rect').attr('x', (r) => x(r.year)).attr('width', x.bandwidth())
+    .attr('y', (r) => y(r.n)).attr('height', (r) => y(0) - y(r.n)).style('fill', (r) => (r.year >= 2025 ? 'var(--quiet)' : 'var(--accent)'))
+    .on('pointerenter pointermove', (e, r) => { tip.hidden = false; tip.textContent = `${r.year}: ${fmtN(r.n)} awards`; tip.style.left = Math.min(x(r.year), W - 130) + 'px'; tip.style.top = Math.max(0, y(r.n) - 34) + 'px'; })
+    .on('pointerleave', () => { tip.hidden = true; });
+}
+
+Promise.all(['summary', 'funders', 'years', 'countries', 'top_awards'].map(load)).then(([summary, funders, years, countries, top]) => {
+  const s = summary[0];
+  $('total').textContent = fmtN(+s.total_awards);
+  $('sampleN').textContent = fmtN(+s.sample_awards); $('sampleN2').textContent = fmtN(+s.sample_awards); $('withAmt').textContent = fmtN(+s.with_amount); $('share').textContent = d3.format('.0%')(s.sample_awards / s.with_amount);
+  $('sampleUsd').textContent = fmtUSD(+s.sample_usd);
+  $('leadName').textContent = funders[0].funder;
+  $('leadN').textContent = fmtN(+funders[0].awards);
+  const yr = years.map((r) => ({year: +r.year, n: +r.awards}));
+  const peak = yr.reduce((a, b) => (b.n > a.n ? b : a));
+  $('peakYear').textContent = peak.year; $('peakN').textContent = fmtN(peak.n);
+  yearChart(yr); new ResizeObserver(() => yearChart(yr)).observe($('yearChart'));
+  bars($('funderBars'), funders.map((r) => ({k: r.funder, v: +r.awards})), fmtN);
+  bars($('countryBars'), countries.map((r) => ({k: r.country, v: +r.awards})), fmtN);
+  bars($('usdBars'), sumBy(top, 'funder').slice(0, 10), fmtUSD);
+  bars($('typeBars'), sumBy(top, 'funding_type'), fmtUSD);
+  const sel = $('funderPick');
+  [...new Set(top.map((r) => r.funder))].sort().forEach((f) => sel.append(new Option(f)));
+  const table = () => $('awards').replaceChildren(...top.filter((r) => !sel.value || r.funder === sel.value).map((r) => {
+    const tr = document.createElement('tr');
+    [[r.title], [r.funder], [r.institution || '—'], [r.start_year, 'num'], ['$' + fmtN(+r.amount_usd), 'num']].forEach(([t, c]) => {
+      const td = document.createElement('td'); if (c) td.className = c; td.textContent = t; tr.append(td);
+    });
+    return tr;
+  }));
+  sel.onchange = table; table();
+}).catch((e) => { document.querySelector('.lede').textContent = 'Could not load data: ' + e.message; });
+}
+</script>
+</body>
+</html>
