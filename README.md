@@ -1,5 +1,7 @@
 # Alzheimer's disease funding dashboard
 
+**Website: [moqri-lab.org/grants](https://moqri-lab.org/grants/)**
+
 A static dashboard of Alzheimer's disease research funding, built from the [OpenAlex](https://openalex.org) bulk awards snapshot (17.9 million awards). Live at https://moqri-lab.org/grants/.
 
 `data/awards.csv` holds every award whose title or description mentions Alzheimer's disease (about 34,600), plus about 13,500 that mention another dementia (dementia, Lewy body, frontotemporal degeneration, MCI, ADRD). The page computes every chart in the browser, so you can:
