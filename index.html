@@ -192,11 +192,12 @@ function yearChart(rows) {
   const el = $('yearChart'); el.replaceChildren();
   const W = el.clientWidth, H = el.clientHeight, m = {t: 12, r: 8, b: 26, l: 52};
   const usd = yearMode === 'usd';
-  const yrs = d3.range(1990, usd ? 2031 : 2027);
+  const thisYear = new Date().getFullYear();
+  // Awards: up to this year. Dollars: four more years, for money already committed to running grants.
+  const yrs = d3.range(1990, usd ? thisYear + 5 : thisYear + 1);
   const by = usd ? spread(rows) : new Map(counts(rows, 'year').map((r) => [+r.k, r.v]));
   const data = yrs.map((y) => ({year: y, n: by.get(y) || 0}));
   const fmt = usd ? fmtUSD : fmtN;
-  const thisYear = 2026;
   $('yearTitle').textContent = usd ? 'Award dollars per year' : 'New awards per start year';
   $('yearNote').textContent = usd
     ? `Each award's total is spread evenly over its start-to-end years, so later bars include money already committed to running grants. Click a bar to show awards that started that year.`
@@ -209,7 +210,7 @@ function yearChart(rows) {
   svg.append('g').attr('class', 'axis').attr('transform', `translate(0,${H - m.b})`).call(d3.axisBottom(x).tickValues(yrs.filter((v) => v % step === 0)).tickSizeOuter(0));
   svg.append('g').attr('class', 'axis').attr('transform', `translate(${m.l},0)`).call(d3.axisLeft(y).ticks(5).tickFormat(fmt).tickSize(0)).call((g) => g.select('.domain').remove());
   const tip = document.createElement('div'); tip.className = 'tip'; tip.hidden = true; el.append(tip);
-  const colour = (r) => (f.year ? (String(r.year) === f.year ? 'var(--accent)' : 'var(--quiet)') : (r.year >= (usd ? thisYear + 1 : 2025) ? 'var(--quiet)' : 'var(--accent)'));
+  const colour = (r) => (f.year ? (String(r.year) === f.year ? 'var(--accent)' : 'var(--quiet)') : (r.year >= (usd ? thisYear + 1 : thisYear - 1) ? 'var(--quiet)' : 'var(--accent)'));
   svg.append('g').selectAll('rect').data(data).join('rect').attr('class', 'yr')
     .attr('x', (r) => x(r.year)).attr('width', x.bandwidth()).attr('y', m.t).attr('height', H - m.b - m.t).style('fill', 'transparent')
     .on('click', (e, r) => set('year', r.year));
