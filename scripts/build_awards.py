@@ -177,7 +177,7 @@ def main(scan):
                'start': r.get('start_year'), 'end': r.get('end_year'), 'usd': usd,
                'inst': inst.get('display_name') or (aff.get('name') or '').title(), 'country': country,
                'type': r.get('funding_type') or '', 'scheme': r.get('funder_scheme') or '',
-               'pi': ' '.join(x for x in (pi.get('given_name'), pi.get('family_name')) if x).title(),
+               'pi': ' '.join(x for x in (pi.get('given_name'), pi.get('family_name')) if x),
                'subfield': (topic.get('subfield') or {}).get('display_name') or '', 'outputs': r.get('funded_outputs_count') or 0,
                'ad': bool(r.get('mentions_ad')), 'url': r.get('landing_page_url') or (('https://doi.org/' + r['doi']) if r.get('doi') else ''),
                'order': nih_order(r.get('funder_award_id') or '', m) + (r.get('start_year') or 0,),
