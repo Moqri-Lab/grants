@@ -36,6 +36,20 @@ NIH_IC = {'ag': 'National Institute on Aging', 'ns': 'National Institute of Neur
           'md': 'National Institute on Minority Health and Health Disparities', 'lm': 'National Library of Medicine',
           'at': 'National Center for Complementary and Integrative Health', 'hg': 'National Human Genome Research Institute',
           'de': 'National Institute of Dental and Craniofacial Research', 'rm': 'NIH Common Fund', 'tw': 'Fogarty International Center'}
+# Other spellings of a country seen in the snapshot's free-text affiliation country
+# (upper case), mapped to the OpenAlex country name.
+COUNTRY_ALIASES = {
+    'USA': 'United States', 'UNITED STATES OF AMERICA': 'United States', "ÉTATS-UNIS D'AMÉRIQUE": 'United States',
+    'UK': 'United Kingdom', 'GREAT BRITAIN AND NORTHERN IRELAND': 'United Kingdom',
+    "ROYAUME-UNI DE GRANDE-BRETAGNE ET D'IRLANDE DU NORD": 'United Kingdom',
+    'KOREA, REPUBLIC OF': 'South Korea', 'REPUBLIC OF KOREA': 'South Korea', 'KOREA (REPUBLIC OF)': 'South Korea',
+    'CZECH REPUBLIC': 'Czechia', 'THE NETHERLANDS': 'Netherlands', 'PAYS-BAS': 'Netherlands',
+    'EL': 'Greece',  # the European Commission's code for Greece (ISO: GR)
+    'ALLEMAGNE': 'Germany', 'AUTRICHE': 'Austria', 'DANEMARK': 'Denmark', 'INDE': 'India', 'SUÈDE': 'Sweden'}
+# Funders whose snapshot 'country' is a US state code (CA, IL, MA...), not a country code.
+STATE_AS_COUNTRY = {'Robert Wood Johnson Foundation'}
+US_STATES = set('AL AK AZ AR CA CO CT DC DE FL GA HI IA ID IL IN KS KY LA MA MD ME MI MN MO MS MT NC ND NE NH NJ '
+                'NM NV NY OH OK OR PA RI SC SD TN TX UT VA VT WA WI WV WY'.split())
 NIH_CORE = re.compile(r'(?:^|[^a-z0-9])\d?([a-z]\d{2}[a-z]{2}\d{6})')
 
 
@@ -47,6 +61,21 @@ def country_names():
         for r in pq.ParquetFile(f['url'][5:], filesystem=s3).read(columns=['id', 'display_name']).to_pylist():
             names[r['id'].split('/')[-1]] = r['display_name']
     return names
+
+
+def country_name(raw, funder, names, by_upper):
+    """Country name for an investigator's free-text affiliation country, or '' if it is not a country.
+
+    The snapshot holds full names ('Norway'), two-letter codes ('NO'), other spellings
+    ('Allemagne') and, for a few funders, things that are not countries at all (a US state,
+    an institution name). names: ISO code -> name; by_upper: upper-case name or alias -> name.
+    """
+    c = (raw or '').strip().upper()
+    if funder in STATE_AS_COUNTRY and c in US_STATES:
+        return 'United States'
+    if c in by_upper:
+        return by_upper[c]
+    return names.get(c, '') if len(c) == 2 else ''
 
 
 def nih_order(award_id, m):
@@ -113,11 +142,10 @@ def merge_activity_codes(projects):
 def main(scan):
     names = country_names()
     by_upper = {v.upper(): v for v in names.values()}
-    by_upper.update({'USA': 'United States', 'UNITED STATES OF AMERICA': 'United States', 'UK': 'United Kingdom',
-                     'KOREA, REPUBLIC OF': 'South Korea', 'REPUBLIC OF KOREA': 'South Korea'})
+    by_upper.update(COUNTRY_ALIASES)
     t = pq.read_table(scan).to_pylist()
     snap = t[0]['snapshot_date'] if t else ''
-    projects, unknown = {}, {}
+    projects, unknown, not_countries = {}, {}, {}
     for r in t:
         if r.get('parent_awards'):
             continue  # sub-awards: their money is already inside the parent award
@@ -132,7 +160,9 @@ def main(scan):
         pi = r.get('lead_investigator') or {}
         aff = pi.get('affiliation') or {}
         code = (inst.get('country_code') or '').upper()
-        country = names.get(code) or by_upper.get((aff.get('country') or '').strip().upper()) or (aff.get('country') or '').title()
+        country = names.get(code) or country_name(aff.get('country'), funder, names, by_upper)
+        if not country and (aff.get('country') or '').strip():
+            not_countries[aff['country'].strip()] = not_countries.get(aff['country'].strip(), 0) + 1
         amount, cur = r.get('amount'), (r.get('currency') or 'USD').upper()
         if funder in PROGRAM_TOTALS:
             amount = None
@@ -179,6 +209,8 @@ def main(scan):
     pack_awards.main(OUT)  # the compact JSON files the page actually loads
     if unknown:
         print('amounts left out, currency without a rate:', unknown)
+    if not_countries:
+        print('country left blank, not a recognised country:', not_countries)
 
 
 if __name__ == '__main__':
