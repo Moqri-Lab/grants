@@ -141,8 +141,10 @@ const AD_RE = /alzheimer/i, DEM_RE = /alzheimer|dementia|lewy bod|frontotemporal
 const expanded = {};
 let all = [];
 
+// A blank value is 'unspecified', the name its bar has in the dollar charts, so clicking that bar finds its awards.
+const val = (r, d) => String(r[d] || 'unspecified');
 // Rows matching every filter except `skip`, so a chart still shows its own options.
-const pass = (r, skip) => (wide || r.ad) && (!strict || (wide ? r.tDem : r.tAd)) && (!q || r.hay.includes(q)) && Object.keys(f).every((d) => d === skip || !f[d] || String(r[d]) === f[d]);
+const pass = (r, skip) => (wide || r.ad) && (!strict || (wide ? r.tDem : r.tAd)) && (!q || r.hay.includes(q)) && Object.keys(f).every((d) => d === skip || !f[d] || val(r, d) === f[d]);
 const label = (d, k) => (d === 'type' ? k.replace(/_/g, ' ') : k);
 
 function set(d, k) {
@@ -174,7 +176,7 @@ function bars(id, dim, rows, fmt) {
 }
 
 const counts = (rows, key) => d3.rollups(rows.filter((r) => r[key] !== ''), (g) => g.length, (r) => String(r[key])).map(([k, v]) => ({k, v})).sort((a, b) => b.v - a.v);
-const dollars = (rows, key) => d3.rollups(rows.filter((r) => r.usd > 0 && !r.sub), (g) => ({v: d3.sum(g, (r) => r.usd), n: g.length}), (r) => String(r[key] || 'unspecified'))
+const dollars = (rows, key) => d3.rollups(rows.filter((r) => r.usd > 0 && !r.sub), (g) => ({v: d3.sum(g, (r) => r.usd), n: g.length}), (r) => val(r, key))
   .map(([k, s]) => ({k, ...s})).sort((a, b) => b.v - a.v);
 
 let yearMode = 'n';
@@ -223,7 +225,7 @@ function fillSelect(d, rows) {
   const el = $('f-' + d);
   const opts = counts(rows, d);
   if (d === 'year') opts.sort((a, b) => b.k - a.k);
-  if (f[d] && !opts.some((o) => o.k === f[d])) opts.unshift({k: f[d], v: 0});
+  if (f[d] && !opts.some((o) => o.k === f[d])) opts.unshift({k: f[d], v: rows.filter((r) => val(r, d) === f[d]).length});
   el.replaceChildren(new Option('All', ''), ...opts.map((o) => new Option(`${label(d, o.k)} (${fmtN(o.v)})`, o.k)));
   el.value = f[d];
 }
