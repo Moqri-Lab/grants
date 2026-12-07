@@ -50,7 +50,9 @@ COUNTRY_ALIASES = {
 STATE_AS_COUNTRY = {'Robert Wood Johnson Foundation'}
 US_STATES = set('AL AK AZ AR CA CO CT DC DE FL GA HI IA ID IL IN KS KY LA MA MD ME MI MN MO MS MT NC ND NE NH NJ '
                 'NM NV NY OH OK OR PA RI SC SD TN TX UT VA VT WA WI WV WY'.split())
-NIH_CORE = re.compile(r'(?:^|[^a-z0-9])\d?([a-z]\d{2}[a-z]{2}\d{6})')
+# Core project number: activity code + institute + serial (U19AG024904). The activity code is a
+# letter and two letters or digits: R01 and U19, but also RF1, DP2, UH3, SC1, U2C and ZIA.
+NIH_CORE = re.compile(r'(?:^|[^a-z0-9])\d?([a-z][a-z0-9]{2}[a-z]{2}\d{6})')
 
 
 def country_names():
