@@ -150,9 +150,11 @@ def main(scan):
         if r.get('parent_awards'):
             continue  # sub-awards: their money is already inside the parent award
         funder = (r.get('funder') or {}).get('display_name') or 'Unknown funder'
-        # The snapshot lists NIH money as one record per fiscal year and supplement
-        # (e.g. 5U19AG024904-18). Merge them into one row per core project number.
-        m = NIH_CORE.search((r.get('funder_award_id') or '').lower()) if funder == 'National Institutes of Health' else None
+        # The snapshot lists a multi-year award as one record per fiscal year and supplement
+        # (e.g. 5U19AG024904-18). That numbering is shared by NIH and sibling PHS agencies
+        # (AHRQ, FDA, CDC, VA...), so match on the award_id itself rather than the funder
+        # name, and merge them into one row per core project number.
+        m = NIH_CORE.search((r.get('funder_award_id') or '').lower())
         key = 'nih:' + m.group(1) if m else r['id']
         if m:
             funder = NIH_IC.get(m.group(1)[3:5], funder)
