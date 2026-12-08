@@ -88,6 +88,13 @@ def norm_title(t):
     return re.sub(r'[^a-z]', '', (t or '').lower())[:40]
 
 
+def clean_name(n):
+    """Title-case a name only if the snapshot gives it in all caps; mixed-case names
+    (most of them) are already correctly formatted and title-casing would just flatten
+    internal capitals like McGill or McLaughlin."""
+    return n.title() if n.isupper() else n
+
+
 def combine(p, rec):
     """Add two records of the same project together, keeping the latest one's title and details."""
     latest = rec if rec['order'] > p['order'] and rec['title'] else p
@@ -175,7 +182,7 @@ def main(scan):
         topic = r.get('primary_topic') or {}
         rec = {'id': r['id'].split('/')[-1], 'title': r.get('display_name') or '', 'funder': funder,
                'start': r.get('start_year'), 'end': r.get('end_year'), 'usd': usd,
-               'inst': inst.get('display_name') or (aff.get('name') or '').title(), 'country': country,
+               'inst': inst.get('display_name') or clean_name(aff.get('name') or ''), 'country': country,
                'type': r.get('funding_type') or '', 'scheme': r.get('funder_scheme') or '',
                'pi': ' '.join(x for x in (pi.get('given_name'), pi.get('family_name')) if x).title(),
                'subfield': (topic.get('subfield') or {}).get('display_name') or '', 'outputs': r.get('funded_outputs_count') or 0,
