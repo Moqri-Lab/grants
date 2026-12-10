@@ -51,6 +51,11 @@ STATE_AS_COUNTRY = {'Robert Wood Johnson Foundation'}
 US_STATES = set('AL AK AZ AR CA CO CT DC DE FL GA HI IA ID IL IN KS KY LA MA MD ME MI MN MO MS MT NC ND NE NH NJ '
                 'NM NV NY OH OK OR PA RI SC SD TN TX UT VA VT WA WI WV WY'.split())
 NIH_CORE = re.compile(r'(?:^|[^a-z0-9])\d?([a-z]\d{2}[a-z]{2}\d{6})')
+# Awards the regex scan matches but a human check found no real connection to
+# Alzheimer's or dementia (see the repo's issue reports for each one).
+EXCLUDED_AWARDS = {
+    'G5282444089',  # Montana Tech NIOSH mining-safety training grant (OH funder, T03 mechanism)
+}
 
 
 def country_names():
@@ -149,6 +154,8 @@ def main(scan):
     for r in t:
         if r.get('parent_awards'):
             continue  # sub-awards: their money is already inside the parent award
+        if r['id'].split('/')[-1] in EXCLUDED_AWARDS:
+            continue
         funder = (r.get('funder') or {}).get('display_name') or 'Unknown funder'
         # The snapshot lists NIH money as one record per fiscal year and supplement
         # (e.g. 5U19AG024904-18). Merge them into one row per core project number.
