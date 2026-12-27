@@ -174,7 +174,7 @@ function bars(id, dim, rows, fmt) {
 }
 
 const counts = (rows, key) => d3.rollups(rows.filter((r) => r[key] !== ''), (g) => g.length, (r) => String(r[key])).map(([k, v]) => ({k, v})).sort((a, b) => b.v - a.v);
-const dollars = (rows, key) => d3.rollups(rows.filter((r) => r.usd > 0 && !r.sub), (g) => ({v: d3.sum(g, (r) => r.usd), n: g.length}), (r) => String(r[key] || 'unspecified'))
+const dollars = (rows, key) => d3.rollups(rows.filter((r) => r.usd > 0), (g) => ({v: d3.sum(g, (r) => r.usd), n: g.length}), (r) => String(r[key] || 'unspecified'))
   .map(([k, s]) => ({k, ...s})).sort((a, b) => b.v - a.v);
 
 let yearMode = 'n';
@@ -230,7 +230,7 @@ function fillSelect(d, rows) {
 
 function render() {
   const rows = all.filter((r) => pass(r));
-  const amt = rows.filter((r) => r.usd > 0 && !r.sub);
+  const amt = rows.filter((r) => r.usd > 0);
   $('kAwards').textContent = fmtN(rows.length);
   $('kUsd').textContent = fmtUSD(d3.sum(amt, (r) => r.usd));
   $('kAmtN').textContent = fmtN(amt.length);
@@ -344,7 +344,7 @@ const unpack = (d, ad) => {
     const title = d.title[i], pi = L.pi[d.pi[i]], inst = L.institution[d.institution[i]];
     return {row: d.row[i], id: d.award_id[i], title, funder: L.funder[d.funder[i]], year: str(d.start_year[i]), end: str(d.end_year[i]), usd: d.amount_usd[i] || 0,
       inst, country: L.country[d.country[i]], type: L.funding_type[d.funding_type[i]], scheme: L.scheme[d.scheme[i]], pi, subfield: L.subfield[d.subfield[i]],
-      outputs: d.outputs[i] || 0, url: L.url[d.url_prefix[i]] + d.url_rest[i], sub: false, ad,
+      outputs: d.outputs[i] || 0, url: L.url[d.url_prefix[i]] + d.url_rest[i], ad,
       grant: d.grant_number[i], topic: L.topic[d.topic[i]], field: L.field[d.field[i]], startDate: d.start_date[i], endDate: d.end_date[i],
       amountOrig: d.amount_original[i] || 0, currency: L.currency[d.currency[i]], orcid: d.pi_orcid[i], doi: d.doi[i],
       source: L.source[d.source[i]], records: d.source_records[i] || 1,
